@@ -45,6 +45,9 @@ public enum ADBPortFinder {
     /// This many probes in a row without an answer (not even a reset) means
     /// the phone stopped answering: it slept or left the network.
     public var stallLimit: Int
+    /// Sweep even ports after the odd ones. adbd lands on an odd port unless
+    /// every odd one is taken, so repeated looks can skip them: half the cost.
+    public var includeEvenPorts: Bool
 
     public init(
       range: ClosedRange<Int> = 32768...60999,
@@ -53,7 +56,8 @@ public enum ADBPortFinder {
       timeout: TimeInterval = 1.0,
       retryTimeout: TimeInterval = 2.5,
       timeLimit: TimeInterval = 30,
-      stallLimit: Int = 768
+      stallLimit: Int = 768,
+      includeEvenPorts: Bool = true
     ) {
       self.range = range
       self.preferred = preferred
@@ -62,6 +66,7 @@ public enum ADBPortFinder {
       self.retryTimeout = retryTimeout
       self.timeLimit = timeLimit
       self.stallLimit = stallLimit
+      self.includeEvenPorts = includeEvenPorts
     }
   }
 
@@ -89,7 +94,8 @@ public enum ADBPortFinder {
       guard await isReachable(address) else { throw FindError.unreachable }
     }
     var plain: Match?
-    for phase in candidatePorts(in: options.range, preferred: options.preferred) {
+    let phases = candidatePorts(in: options.range, preferred: options.preferred)
+    for phase in options.includeEvenPorts ? phases : Array(phases.prefix(1)) {
       var pending = phase
       var firstTry = true
       // Wi-Fi drops some connects under load: ports that didn't answer get a

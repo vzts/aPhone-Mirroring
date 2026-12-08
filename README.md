@@ -24,7 +24,7 @@ When a new version is out, the app says what changed and opens the download; tic
 
 Developer options appear after tapping **Build number** seven times in **Settings › About phone** (on Samsung, **About phone › Software information**).
 
-- **Wi-Fi:** on the phone, open **Settings › Developer options**, turn on **USB debugging** and **Wireless debugging**, tap **Pair device with QR code**, and scan the code in the app. The phone and the Mac need to be on the same Wi-Fi. USB debugging keeps wireless debugging running when the screen locks: some phones (Galaxy) stop it otherwise, and it stays off until you turn Wireless debugging off and on again.
+- **Wi-Fi:** on the phone, open **Settings › Developer options**, turn on **USB debugging** and **Wireless debugging**, tap **Pair device with QR code**, and scan the code in the app. The phone and the Mac need to be on the same Wi-Fi. Locking the screen stops wireless debugging on some phones (Galaxy). With USB debugging on, it comes back on its own within about 15 seconds; without it, it stays off until you turn Wireless debugging off and on again.
   If the phone pairs but doesn't announce where to connect (Android 16 can fail to the first time Wireless debugging is turned on after the phone starts), the app finds the port itself.
 - **USB:** turn on **USB debugging** in Developer options, plug the phone in, and tap **Allow**. If the phone never asks, use a data cable rather than a charge-only one, turn off **Auto Blocker** on Samsung (**Settings › Security and privacy**), tap **Revoke USB debugging authorizations** in Developer options and plug in again, or restart the phone and turn USB debugging off and on.
 

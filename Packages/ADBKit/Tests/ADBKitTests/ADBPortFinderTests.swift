@@ -82,6 +82,24 @@ final class ADBPortFinderTests: XCTestCase {
     XCTAssertEqual(match?.port, wireless.port)
   }
 
+  func test_find_oddPortsOnly_skipsEvenPorts() async throws {
+    var wireless = try FakeService(reply: Self.header("STLS"))
+    var spare: [FakeService] = []
+    while wireless.port % 2 != 0 {   // need one on an even port
+      spare.append(wireless)
+      wireless = try FakeService(reply: Self.header("STLS"))
+    }
+    spare.forEach { $0.stop() }   // one may sit on the odd port next door
+    defer { wireless.stop() }
+    let range = wireless.port - 1...wireless.port + 1
+    let odd = ADBPortFinder.Options(range: range, preferred: [], timeout: 0.5, includeEvenPorts: false)
+    let skipped = try await ADBPortFinder.find(host: "127.0.0.1", options: odd)
+    XCTAssertNil(skipped)
+    let all = ADBPortFinder.Options(range: range, preferred: [], timeout: 0.5)
+    let found = try await ADBPortFinder.find(host: "127.0.0.1", options: all)
+    XCTAssertEqual(found?.port, wireless.port)
+  }
+
   func test_find_nothingListening() async throws {
     let silent = try FakeService(reply: nil)
     defer { silent.stop() }

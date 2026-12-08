@@ -102,7 +102,7 @@ final class SessionCoordinator: ObservableObject {
     // Reap zombies — when USB is unplugged the device drops out of the publish
     // list, but our Mirror controller still holds a frozen frame. Close it so
     // the Waiting placeholder can take over.
-    if !online.isEmpty { lostWirelessPhone = nil }
+    if !online.isEmpty, lostWirelessPhone != nil { lostWirelessPhone = nil }
     for serial in Array(mirrorWindows.keys) where !onlineSerials.contains(serial) {
       log.notice("device \(serial) gone — closing Mirror")
       if Self.isWireless(serial), online.isEmpty {

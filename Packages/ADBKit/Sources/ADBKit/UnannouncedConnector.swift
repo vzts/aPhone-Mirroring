@@ -19,7 +19,7 @@ public struct UnannouncedConnector: Sendable {
     disconnect: @escaping @Sendable (_ host: String, _ port: Int) async -> Void,
     devices: @escaping @Sendable () async throws -> [Device],
     onlineTimeout: Duration = .seconds(8),
-    pollInterval: Duration = .milliseconds(400)
+    pollInterval: Duration = .milliseconds(250)
   ) {
     self.findPort = findPort
     self.connect = connect

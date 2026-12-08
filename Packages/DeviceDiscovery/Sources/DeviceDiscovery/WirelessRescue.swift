@@ -85,7 +85,7 @@ public final class WirelessRescue {
   /// Waits before each look: soon after the window opens (mDNS usually wins
   /// within a second or two), then less and less often, for about eight minutes.
   public static let defaultSchedule: [Duration] =
-    [.seconds(8), .seconds(15), .seconds(30), .seconds(60), .seconds(120), .seconds(240)]
+    [.seconds(5), .seconds(15), .seconds(30), .seconds(60), .seconds(120), .seconds(240)]
 
   private let environment: Environment
   private let schedule: [Duration]
@@ -105,7 +105,10 @@ public final class WirelessRescue {
       for delay in schedule {
         try? await Task.sleep(for: delay)
         guard !Task.isCancelled, let self else { return }
-        if let found = await self.look() {
+        let found = await self.look()
+        // Stopped or started over meanwhile: the newer run owns `task`.
+        guard !Task.isCancelled else { return }
+        if let found {
           onConnected(found.serial, found.host)
           break
         }

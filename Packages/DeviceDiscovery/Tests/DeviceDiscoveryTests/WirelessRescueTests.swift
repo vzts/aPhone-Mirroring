@@ -118,6 +118,35 @@ final class WirelessRescueTests: XCTestCase {
     XCTAssertFalse(rescue.isRunning)
   }
 
+  func test_startingOverMidLook_keepsTheNewRun() async {
+    // The first connect finishes even though its run was replaced (an `adb
+    // connect` process doesn't stop for cancellation); later ones find nothing.
+    var connects = 0
+    let environment = WirelessRescue.Environment(
+      phones: { [.init(host: "192.168.0.4", hardwareAddress: "06:4d:65:d7:ea:da")] },
+      announcedHosts: { [] },
+      isBusy: { false },
+      hardwareAddress: { _ in "06:4d:65:d7:ea:da" },
+      connect: { _ in
+        connects += 1
+        guard connects == 1 else { throw URLError(.cannotConnectToHost) }
+        await withCheckedContinuation { done in
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { done.resume() }
+        }
+        return "192.168.0.4:40131"
+      }
+    )
+    let rescue = WirelessRescue(environment: environment, schedule: [.milliseconds(1), .seconds(5)])
+    rescue.start { _, _ in XCTFail("the replaced run must not report") }
+    while connects == 0 { try? await Task.sleep(for: .milliseconds(2)) }
+    // The window was shown again while the first run was connecting.
+    rescue.start { _, _ in }
+    try? await Task.sleep(for: .milliseconds(400))   // the first run has wound down
+    XCTAssertTrue(rescue.isRunning)
+    rescue.stop()
+    XCTAssertFalse(rescue.isRunning)
+  }
+
   func test_stop_cancelsTheRemainingLooks() async {
     let fake = Fake()
     let rescue = WirelessRescue(environment: fake.environment(), schedule: [.milliseconds(200)])

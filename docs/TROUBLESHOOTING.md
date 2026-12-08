@@ -45,8 +45,8 @@ connect`s to it, after pairing and, while the Connect window is open, for
 phones paired before (`WirelessRescue`, addresses in `wireless.knownPhones`).
 That sweep runs only while the device answering at the remembered address has
 the phone's remembered hardware address (`ARPTable`): DHCP may have given the
-address to another device. Android randomizes the MAC per Wi-Fi network but
-keeps it for a saved WPA network. macOS 27 hides the ARP table from
+address to another device. Each of those looks sweeps odd ports only. Android
+randomizes the MAC per Wi-Fi network but keeps it for a saved WPA network. macOS 27 hides the ARP table from
 command-line tools built locally, so `wireless-smoke --arp` prints nothing;
 the app reads it. A search stops after 30 s, or as soon as the phone stops
 answering (768 probes in a row with no reply, or most of the first try).
