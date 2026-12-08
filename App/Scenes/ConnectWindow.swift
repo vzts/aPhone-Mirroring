@@ -296,7 +296,8 @@ private struct HomeScreen: View {
       // The QR flow's own state, so it lives on the card rather than floating below.
       StatusLine(
         phase: pairing.phase,
-        idleText: pairing.hasPairedBefore
+        // The hint is for a paired phone that isn't back; not while one is listed above.
+        idleText: pairing.hasPairedBefore && readyDevices.isEmpty
           ? "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again."
           : "Waiting for your phone…"
       )
