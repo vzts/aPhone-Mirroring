@@ -2,6 +2,29 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [v2.3.0] - 2026-12-09
+
+### Fixed
+- Pairing no longer ends with "No wireless ADB service found on this
+  network" when the phone pairs but doesn't announce where to connect.
+  Android 16 can fail to the first time Wireless debugging is turned on
+  after the phone starts. The app now finds the phone's wireless debugging
+  port itself and connects, usually within a few seconds.
+- A phone paired before that comes back on Wi-Fi without announcing itself
+  is now found while the Connect window is open, as long as the same phone
+  (the same Wi-Fi hardware address) is at the address it last used.
+
+### Changed
+- The connect steps now ask for USB debugging too. On Galaxy phones,
+  locking the screen stops wireless debugging; with USB debugging on it
+  comes back on its own, without it it stays off until Wireless debugging
+  is turned off and on again.
+- When a phone mirrored over Wi-Fi drops off, the Connect window says so
+  and what to do: unlock the phone, and if it doesn't reconnect in a few
+  seconds, turn Wireless debugging off and on again.
+- When the phone takes no connection at all, the app says to turn Wireless
+  debugging off and on, and connects as soon as the phone announces itself.
+
 ## [v2.2.2] - 2026-11-06
 
 ### Fixed
