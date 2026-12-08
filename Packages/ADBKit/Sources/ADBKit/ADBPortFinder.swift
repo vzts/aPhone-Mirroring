@@ -39,45 +39,69 @@ public enum ADBPortFinder {
     /// First try per port. Ports that time out get a second, slower try.
     public var timeout: TimeInterval
     public var retryTimeout: TimeInterval
+    /// The whole search, start to finish. On a Galaxy S23 it took 1.9 s to
+    /// find the port and 10.8 s to sweep everything when nothing listened.
+    public var timeLimit: TimeInterval
+    /// This many probes in a row without an answer (not even a reset) means
+    /// the phone stopped answering: it slept or left the network.
+    public var stallLimit: Int
 
     public init(
       range: ClosedRange<Int> = 32768...60999,
       preferred: [Int] = [5555],
       concurrency: Int = 256,
       timeout: TimeInterval = 1.0,
-      retryTimeout: TimeInterval = 2.5
+      retryTimeout: TimeInterval = 2.5,
+      timeLimit: TimeInterval = 30,
+      stallLimit: Int = 768
     ) {
       self.range = range
       self.preferred = preferred
       self.concurrency = concurrency
       self.timeout = timeout
       self.retryTimeout = retryTimeout
+      self.timeLimit = timeLimit
+      self.stallLimit = stallLimit
     }
   }
 
   public enum FindError: Error, Sendable, Equatable {
     case invalidHost(String)
-    /// Nothing at that address answered at all: the phone left the network or
-    /// its IP address changed.
+    /// Nothing at that address answers: the phone left the network, its IP
+    /// address changed, or it stopped answering partway through.
     case unreachable
+    /// The Mac couldn't open sockets (errno), e.g. out of file descriptors.
+    case socketFailed(Int32)
   }
 
   /// The port adb can connect to at `host`, preferring wireless debugging over
-  /// `adb tcpip`; nil when neither is listening. Cancellable.
+  /// `adb tcpip`; nil when neither is listening or `timeLimit` ran out.
+  /// Throws `.unreachable` when the phone doesn't answer, or stops answering
+  /// partway. Cancellable.
   public static func find(host: String, options: Options = .init()) async throws -> Match? {
+    try await find(host: host, options: options, checkReachable: true)
+  }
+
+  static func find(host: String, options: Options, checkReachable: Bool) async throws -> Match? {
+    let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(0, options.timeLimit) * 1_000_000_000)
     let address = try ipv4Address(host)
-    guard await isReachable(address) else { throw FindError.unreachable }
+    if checkReachable {
+      guard await isReachable(address) else { throw FindError.unreachable }
+    }
     var plain: Match?
     for phase in candidatePorts(in: options.range, preferred: options.preferred) {
       var pending = phase
+      var firstTry = true
       // Wi-Fi drops some connects under load: ports that didn't answer get a
       // second, slower try before the next phase.
       for (timeout, concurrency) in [
         (options.timeout, options.concurrency),
         (options.retryTimeout, max(16, options.concurrency / 4)),
       ] where !pending.isEmpty {
-        let sweep = PortSweep(address: address, ports: pending, concurrency: concurrency, timeout: timeout)
+        let sweep = PortSweep(address: address, ports: pending, concurrency: concurrency, timeout: timeout,
+                              deadline: deadline, stallLimit: options.stallLimit)
         pending = []
+        var outcome: PortSweep.Outcome?
         for await event in sweep.events() {
           switch event {
           case .open(let port):
@@ -87,11 +111,19 @@ public enum ADBPortFinder {
             case .plain?: if plain == nil { plain = Match(port: port, service: .plain) }
             case nil: break
             }
-          case .timedOut(let ports):
-            pending = ports
+          case .finished(let result):
+            outcome = result
           }
         }
         try Task.checkCancellation()
+        guard let outcome else { return plain }
+        if let error = outcome.socketError { throw FindError.socketFailed(error) }
+        // The phone went quiet. Retrying ~14,000 silent ports would take minutes.
+        if outcome.stalled { throw FindError.unreachable }
+        if firstTry, outcome.timedOut.count * 2 > outcome.attempted { throw FindError.unreachable }
+        if outcome.deadlineReached { return plain }
+        pending = outcome.timedOut
+        firstTry = false
       }
     }
     return plain
@@ -207,16 +239,31 @@ public enum ADBPortFinder {
 
 /// Non-blocking TCP connects to many ports of one host, a window at a time.
 final class PortSweep: @unchecked Sendable {
+  struct Outcome: Sendable {
+    /// Ports tried (the rest weren't reached before stopping).
+    var attempted = 0
+    /// Tried ports that didn't answer in time.
+    var timedOut: [Int] = []
+    /// Stopped after `stallLimit` probes in a row went unanswered.
+    var stalled = false
+    var deadlineReached = false
+    /// Stopped because no socket could be opened (errno).
+    var socketError: Int32?
+  }
+
   enum Event: Sendable {
     case open(Int)
-    /// Sent once at the end: ports that didn't answer in time.
-    case timedOut([Int])
+    /// Sent once at the end, unless the consumer stopped listening.
+    case finished(Outcome)
   }
 
   private let address: sockaddr_in
   private let ports: [Int]
   private let concurrency: Int
   private let timeout: TimeInterval
+  private let deadline: UInt64?
+  private let stallLimit: Int
+  private let makeSocket: @Sendable () -> Int32
   private let lock = NSLock()
   private var cancelled = false
   private var answeredCount = 0
@@ -224,11 +271,18 @@ final class PortSweep: @unchecked Sendable {
   /// Ports that answered, open or closed.
   var answered: Int { lock.withLock { answeredCount } }
 
-  init(address: sockaddr_in, ports: [Int], concurrency: Int, timeout: TimeInterval) {
+  /// - deadline: `DispatchTime` uptime in nanoseconds to stop at.
+  /// - makeSocket: the socket factory; tests make it fail.
+  init(address: sockaddr_in, ports: [Int], concurrency: Int, timeout: TimeInterval,
+       deadline: UInt64? = nil, stallLimit: Int = .max,
+       makeSocket: @escaping @Sendable () -> Int32 = { socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) }) {
     self.address = address
     self.ports = ports
     self.concurrency = max(1, concurrency)
     self.timeout = timeout
+    self.deadline = deadline
+    self.stallLimit = max(1, stallLimit)
+    self.makeSocket = makeSocket
   }
 
   /// Ends early when the consumer stops listening.
@@ -252,7 +306,8 @@ final class PortSweep: @unchecked Sendable {
     window = max(1, window)
     var next = 0
     var inflight: [(fd: Int32, port: Int, deadline: UInt64)] = []
-    var timedOut: [Int] = []
+    var outcome = Outcome()
+    var unansweredInARow = 0
     let timeoutNanos = UInt64(timeout * 1_000_000_000)
 
     func finish(_ fd: Int32, _ port: Int, error: Int32) {
@@ -260,25 +315,37 @@ final class PortSweep: @unchecked Sendable {
       switch error {
       case 0:
         lock.withLock { answeredCount += 1 }
+        unansweredInARow = 0
         emit(.open(port))
       case ECONNREFUSED:
         lock.withLock { answeredCount += 1 }
+        unansweredInARow = 0
       default:
         // ETIMEDOUT, EHOSTUNREACH and the like: worth another try.
-        timedOut.append(port)
+        outcome.timedOut.append(port)
+        unansweredInARow += 1
+        if unansweredInARow >= stallLimit { outcome.stalled = true }
       }
     }
 
-    while (next < ports.count || !inflight.isEmpty) && !isCancelled {
+    while (next < ports.count || !inflight.isEmpty) && !isCancelled && !outcome.stalled {
+      if let deadline, DispatchTime.now().uptimeNanoseconds >= deadline {
+        outcome.deadlineReached = true
+        break
+      }
       while inflight.count < window && next < ports.count {
         let port = ports[next]
-        let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        let fd = makeSocket()
         if fd < 0 {
+          let error = errno
+          // Nothing in flight to wait for: retrying would fail the same way.
+          if inflight.isEmpty { outcome.socketError = error; break }
           // Out of descriptors: shrink the window and drain first.
           window = max(1, inflight.count)
           break
         }
         next += 1
+        outcome.attempted += 1
         Self.configure(fd)
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         var target = address
@@ -296,6 +363,7 @@ final class PortSweep: @unchecked Sendable {
           finish(fd, port, error: errno)
         }
       }
+      if outcome.socketError != nil { break }
       if inflight.isEmpty { continue }
       var fds = inflight.map { pollfd(fd: $0.fd, events: Int16(POLLOUT), revents: 0) }
       _ = poll(&fds, nfds_t(fds.count), 20)
@@ -317,7 +385,7 @@ final class PortSweep: @unchecked Sendable {
       inflight = waiting
     }
     for entry in inflight { close(entry.fd) }
-    if !isCancelled { emit(.timedOut(timedOut)) }
+    if !isCancelled { emit(.finished(outcome)) }
   }
 
   /// No SIGPIPE, and close with a reset so finished probes leave nothing in TIME_WAIT.

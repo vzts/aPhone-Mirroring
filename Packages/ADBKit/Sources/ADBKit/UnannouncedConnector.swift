@@ -49,6 +49,8 @@ public struct UnannouncedConnector: Sendable {
       throw ADBWirelessClient.WirelessError.unreachable
     } catch ADBPortFinder.FindError.invalidHost(let host) {
       throw ADBWirelessClient.WirelessError.addressInvalid(host)
+    } catch ADBPortFinder.FindError.socketFailed(let error) {
+      throw ADBWirelessClient.WirelessError.adb(stderr: String(cString: strerror(error)))
     }
     guard let match else { throw ADBWirelessClient.WirelessError.notListening }
     try await connect(host, match.port)

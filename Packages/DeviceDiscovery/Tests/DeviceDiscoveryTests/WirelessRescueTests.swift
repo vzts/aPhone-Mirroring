@@ -10,26 +10,38 @@ final class WirelessRescueTests: XCTestCase {
     defaults.removePersistentDomain(forName: "WirelessRescueTests")
   }
 
-  // MARK: known hosts
+  // MARK: known phones
 
-  func test_knownHosts_mostRecentFirst_deduped_capped() {
-    let known = KnownWirelessHosts(defaults: defaults)
-    XCTAssertEqual(known.hosts, [])
-    known.record("192.168.0.4")
-    known.record("192.168.0.9")
-    known.record("192.168.0.4")
-    XCTAssertEqual(known.hosts, ["192.168.0.4", "192.168.0.9"])
-    known.record("10.0.0.2")
-    known.record("10.0.0.3")
+  func test_knownPhones_mostRecentFirst_deduped_capped() {
+    let known = KnownWirelessPhones(defaults: defaults)
+    XCTAssertEqual(known.phones, [])
+    known.record(host: "192.168.0.4", hardwareAddress: "06:4d:65:d7:ea:da")
+    known.record(host: "192.168.0.9", hardwareAddress: nil)
+    known.record(host: "192.168.0.4", hardwareAddress: nil)   // couldn't read it this time
+    XCTAssertEqual(known.phones, [
+      .init(host: "192.168.0.4", hardwareAddress: "06:4d:65:d7:ea:da"),
+      .init(host: "192.168.0.9", hardwareAddress: nil),
+    ])
+    known.record(host: "10.0.0.2", hardwareAddress: "aa:bb:cc:dd:ee:01")
+    known.record(host: "10.0.0.3", hardwareAddress: "aa:bb:cc:dd:ee:02")
     XCTAssertEqual(known.hosts, ["10.0.0.3", "10.0.0.2", "192.168.0.4"])
-    known.record("")
-    XCTAssertEqual(known.hosts.count, KnownWirelessHosts.limit)
+    known.record(host: "10.0.0.2", hardwareAddress: "aa:bb:cc:dd:ee:09")   // new phone there
+    XCTAssertEqual(known.phones.first, .init(host: "10.0.0.2", hardwareAddress: "aa:bb:cc:dd:ee:09"))
+    known.record(host: "", hardwareAddress: nil)
+    XCTAssertEqual(known.phones.count, KnownWirelessPhones.limit)
   }
 
   // MARK: looking
 
   private final class Fake {
-    var hosts = ["192.168.0.4", "192.168.0.9"]
+    var phones: [KnownWirelessPhones.Phone] = [
+      .init(host: "192.168.0.4", hardwareAddress: "06:4d:65:d7:ea:da"),
+      .init(host: "192.168.0.9", hardwareAddress: "52:e7:31:0a:dd:dd"),
+    ]
+    var seen: [String: String] = [   // host -> hardware address answering there now
+      "192.168.0.4": "06:4d:65:d7:ea:da",
+      "192.168.0.9": "52:e7:31:0a:dd:dd",
+    ]
     var announced: Set<String> = []
     var busy = false
     var answers: [String: String] = [:]   // host -> serial
@@ -37,9 +49,10 @@ final class WirelessRescueTests: XCTestCase {
 
     func environment() -> WirelessRescue.Environment {
       .init(
-        hosts: { self.hosts },
+        phones: { self.phones },
         announcedHosts: { self.announced },
         isBusy: { self.busy },
+        hardwareAddress: { self.seen[$0] },
         connect: { host in
           self.tried.append(host)
           guard let serial = self.answers[host] else { throw URLError(.cannotConnectToHost) }
@@ -47,6 +60,17 @@ final class WirelessRescueTests: XCTestCase {
         }
       )
     }
+  }
+
+  func test_look_sweepsOnlyWhereThePhonesHardwareAddressAnswers() async {
+    let fake = Fake()
+    fake.seen["192.168.0.4"] = "f6:7e:63:3d:7a:ca"   // someone else's laptop got the address
+    fake.seen["192.168.0.9"] = nil                    // nothing there now
+    fake.phones.append(.init(host: "192.168.0.20", hardwareAddress: nil))   // never read
+    fake.seen["192.168.0.20"] = "be:01:f8:64:12:00"
+    let found = await WirelessRescue(environment: fake.environment()).look()
+    XCTAssertNil(found)
+    XCTAssertEqual(fake.tried, [])
   }
 
   func test_look_triesEachHostUntilOneConnects() async {

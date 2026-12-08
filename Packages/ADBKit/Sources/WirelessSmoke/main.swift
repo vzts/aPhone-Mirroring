@@ -4,11 +4,17 @@ import Foundation
 // Finds a phone's wireless debugging port without mDNS and connects to it,
 // the way the app does when a paired phone doesn't announce itself:
 //   swift run wireless-smoke <host> [--find-only] [--adb <path>]
+// `--arp` prints the hardware address the Mac sees at <host> and stops (macOS
+// may hide it from command-line tools; the app can read it).
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
 guard let host = args.first, !host.hasPrefix("-") else {
-  print("usage: wireless-smoke <host> [--find-only] [--adb <path>]")
+  print("usage: wireless-smoke <host> [--find-only | --arp] [--adb <path>]")
   exit(2)
+}
+if args.contains("--arp") {
+  print("\(host) is at \(await ARPTable.hardwareAddress(of: host) ?? "nothing")")
+  exit(0)
 }
 let findOnly = args.contains("--find-only")
 var adbPath = "/Applications/aPhone Mirroring.app/Contents/Resources/adb"
