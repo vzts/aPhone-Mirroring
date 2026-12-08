@@ -159,7 +159,6 @@
 "Navigationstasten einblenden",
 "Navigationstasten ausblenden",
 "Aktiviere einmalig die **Entwickleroptionen**: Tippe unter **Einstellungen › Über das Telefon** 7-mal auf **Build-Nummer**. Bei Samsung steht die Build-Nummer unter **Telefoninfo › Softwareinformationen**.",
-"Öffne **Einstellungen › Entwickleroptionen**, aktiviere **Kabelloses Debugging** und tippe auf **Gerät über QR-Code koppeln**.",
 "Scanne diesen Code. Telefon und Mac müssen im selben WLAN sein.",
 "Keine Abfrage auf dem Telefon?",
 "Verwende ein Datenkabel statt eines reinen Ladekabels und lass das Telefon entsperrt.",
@@ -187,5 +186,12 @@
 "Jetzt suchen",
 "Auf %@ aktualisieren …",
 "Automatisch nach Updates suchen",
-"Nicht mehr über neue Versionen informieren"
+"Nicht mehr über neue Versionen informieren",
+"Gekoppelt. Telefon wird in diesem Netzwerk gesucht …",
+"Dein Telefon nimmt keine Verbindungen an. Schalte auf dem Telefon kabelloses Debugging aus und wieder ein.",
+"Öffne **Einstellungen › Entwickleroptionen** und aktiviere **USB-Debugging**. Ohne das beenden manche Telefone das kabellose Debugging, sobald der Bildschirm gesperrt wird.",
+"Aktiviere dort **Kabelloses Debugging** und tippe auf **Gerät über QR-Code koppeln**.",
+"Warten auf dein Telefon … Wenn kabelloses Debugging an ist, aber keine Verbindung zustande kommt, schalte es aus und wieder ein.",
+"Verbindung zu %@ verloren",
+"Entsperre das Telefon. Wenn es sich nicht innerhalb weniger Sekunden wieder verbindet, schalte kabelloses Debugging aus und wieder ein."
 ]

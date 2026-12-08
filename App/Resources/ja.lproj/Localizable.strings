@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "ナビゲーションボタンを表示";
 "Hide Navigation Buttons" = "ナビゲーションボタンを非表示";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "**開発者向けオプション**を一度だけオンにします。**設定 › デバイス情報**で**ビルド番号**を 7 回タップします。Samsung では、ビルド番号は**端末情報 › ソフトウェア情報**の中にあります。";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "**設定 › 開発者向けオプション**で**ワイヤレス デバッグ**をオンにし、**QR コードによるデバイスのペア設定**をタップします。";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "このコードをスキャンします。スマートフォンとこの Mac は同じ Wi-Fi に接続している必要があります。";
 "No prompt on your phone?" = "スマートフォンに確認が表示されませんか？";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "充電専用ではなくデータ通信に対応したケーブルを使い、スマートフォンのロックを解除しておきます。";
@@ -187,3 +186,10 @@
 "Update to %@…" = "%@ にアップデート…";
 "Automatically check for updates" = "アップデートを自動的に確認";
 "Don't tell me about new versions" = "新しいバージョンを今後通知しない";
+"Paired. Looking for your phone on this network…" = "ペア設定しました。このネットワークでスマートフォンを探しています…";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "スマートフォンが接続を受け付けていません。スマートフォンでワイヤレス デバッグをオフにして、もう一度オンにしてください。";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "**設定 › 開発者向けオプション**で**USB デバッグ**をオンにします。オフのままだと、画面がロックされたときにワイヤレス デバッグが止まるスマートフォンがあります。";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "同じ画面で**ワイヤレス デバッグ**をオンにし、**QR コードによるデバイスのペア設定**をタップします。";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "スマートフォンを待っています… ワイヤレス デバッグがオンなのに接続されない場合は、オフにしてもう一度オンにしてください。";
+"Lost the connection to %@" = "%@ との接続が切れました";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "スマートフォンのロックを解除してください。数秒たっても再接続されない場合は、ワイヤレス デバッグをオフにしてもう一度オンにしてください。";

@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "Показать кнопки навигации";
 "Hide Navigation Buttons" = "Скрыть кнопки навигации";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "Один раз включите раздел **Для разработчиков**: в **Настройки › О телефоне** коснитесь **Номер сборки** 7 раз. На Samsung номер сборки находится в **Сведения о телефоне › Сведения о ПО**.";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "Откройте **Настройки › Для разработчиков**, включите **Отладку по Wi-Fi** и коснитесь **Подключить устройство с помощью QR-кода**.";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "Отсканируйте этот код. Телефон и этот Mac должны быть в одной сети Wi-Fi.";
 "No prompt on your phone?" = "Запрос на телефоне не появляется?";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "Используйте кабель с передачей данных, а не только для зарядки, и не блокируйте телефон.";
@@ -187,3 +186,10 @@
 "Update to %@…" = "Обновить до %@…";
 "Automatically check for updates" = "Автоматически проверять обновления";
 "Don't tell me about new versions" = "Больше не сообщать о новых версиях";
+"Paired. Looking for your phone on this network…" = "Подключено. Поиск телефона в этой сети…";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Телефон не принимает подключения. На телефоне выключите и снова включите отладку по Wi-Fi.";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "Откройте **Настройки › Для разработчиков** и включите **Отладку по USB**. Без неё некоторые телефоны останавливают отладку по Wi-Fi при блокировке экрана.";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Там же включите **Отладку по Wi-Fi** и коснитесь **Подключить устройство с помощью QR-кода**.";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "Ожидание телефона… Если отладка по Wi-Fi включена, но подключения нет, выключите её и включите снова.";
+"Lost the connection to %@" = "Потеряно соединение с %@";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "Разблокируйте телефон. Если он не подключится снова через несколько секунд, выключите и снова включите отладку по Wi-Fi.";

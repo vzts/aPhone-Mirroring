@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "顯示導覽按鈕";
 "Hide Navigation Buttons" = "隱藏導覽按鈕";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "第一次需開啟**開發人員選項**：在**設定 › 關於手機**中，點按**版本號碼** 7 次。三星手機的版本號碼在**關於手機 › 軟體資訊**裡。";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "打開**設定 › 開發人員選項**，開啟**無線偵錯**，然後點按**使用 QR 圖碼配對裝置**。";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "掃描此圖碼。手機和這部 Mac 需要連接同一個 Wi-Fi。";
 "No prompt on your phone?" = "手機上沒有出現提示？";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "請使用支援資料傳輸的線材（而非僅限充電的線），並保持手機解鎖。";
@@ -187,3 +186,10 @@
 "Update to %@…" = "更新到 %@…";
 "Automatically check for updates" = "自動檢查更新";
 "Don't tell me about new versions" = "不再提示新版本";
+"Paired. Looking for your phone on this network…" = "已配對。正在此網路上尋找你的手機…";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "手機不接受連線。請在手機上關閉再重新開啟無線偵錯。";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "在**設定 › 開發人員選項**中開啟**USB 偵錯**。如果不開啟，部分手機會在螢幕鎖定時停止無線偵錯。";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "在同一個畫面開啟**無線偵錯**，然後點按**使用 QR 圖碼配對裝置**。";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "正在等待你的手機… 如果已開啟無線偵錯但仍未連線，請關閉後再重新開啟。";
+"Lost the connection to %@" = "與 %@ 的連線已中斷";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "請解鎖手機。如果幾秒內沒有重新連線，請關閉再重新開啟無線偵錯。";

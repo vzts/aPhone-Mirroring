@@ -23,6 +23,37 @@ though `dns-sd -B _adb-tls-connect._tcp` from a terminal sees the device.
    and must include the trailing `_tcp`. See
    `Packages/DeviceDiscovery/Sources/DeviceDiscovery/WirelessBrowser.swift`.
 
+## Paired, but the phone never shows up over Wi-Fi
+
+**Symptom:** QR or code pairing succeeds, but no `_adb-tls-connect._tcp`
+service appears, so adb never connects (the app used to say "No wireless ADB
+service found on this network"). Or a phone paired before doesn't come back
+after it restarts. `adb mdns services` lists nothing for the phone, though
+`adb pair` just worked.
+
+**Cause:** Android 16's adbd (packages/modules/adb, `daemon/mdns_pre37.cpp`,
+since the native mdnsd client in commit ba57b73b) asks init to start mdnsd,
+waits only until init marks it `running`, and connects to `/dev/socket/mdnsd`
+once. mdnsd isn't listening yet the first time Wireless debugging is turned on
+after the phone starts, so registration fails with `kServiceNotRunning`
+(-65563) and is never retried. adbd still listens on its TLS port.
+
+**Fix:** `ADBPortFinder` sweeps the phone's ephemeral range (32768–60999; adbd
+binds port 0 and Linux gives bind() odd ports first) and asks each open port
+for an adb CONNECT: wireless debugging answers STLS. The app then `adb
+connect`s to it, after pairing and, while the Connect window is open, for
+phones paired before (`WirelessRescue`, addresses in `wireless.knownHosts`).
+On the phone, turning Wireless debugging off and on registers again (mdnsd is
+running by then). To try it with a phone that does announce itself, run a debug
+build with `-DMIgnoreConnectService YES`, optionally
+`-DMSimulatePairedHost <ip>` and `-mirror.autoOnConnect '<false/>'`, or
+`swift run wireless-smoke <ip>` in `Packages/ADBKit`.
+
+**Related:** on Galaxy phones the screen locking sets the USB config to `none`,
+which stops adbd. With USB debugging on it restarts right away on a new port and
+announces itself; with it off it stays stopped until Wireless debugging is
+turned off and on, even after unlocking.
+
 ## scrcpy server reports `NumberFormatException for input string: ...`
 
 **Symptom:** `scrcpy-smoke` (or the App) crashes the server immediately after

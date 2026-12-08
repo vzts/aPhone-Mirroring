@@ -8,6 +8,7 @@ let package = Package(
     .library(name: "ADBKit", targets: ["ADBKit"]),
     .executable(name: "sync-smoke", targets: ["SyncSmoke"]),
     .executable(name: "notification-smoke", targets: ["NotificationSmoke"]),
+    .executable(name: "wireless-smoke", targets: ["WirelessSmoke"]),
   ],
   dependencies: [
     .package(path: "../SharedModels"),
@@ -23,6 +24,10 @@ let package = Package(
     ),
     .executableTarget(
       name: "NotificationSmoke",
+      dependencies: ["ADBKit"]
+    ),
+    .executableTarget(
+      name: "WirelessSmoke",
       dependencies: ["ADBKit"]
     ),
     .testTarget(

@@ -159,7 +159,6 @@
 "Mostra pulsanti di navigazione",
 "Nascondi pulsanti di navigazione",
 "Attiva una volta le **Opzioni sviluppatore**: in **Impostazioni › Informazioni sul telefono**, tocca **Numero build** 7 volte. Su Samsung, il numero build si trova in **Informazioni sul telefono › Informazioni software**.",
-"Apri **Impostazioni › Opzioni sviluppatore**, attiva **Debug wireless** e tocca **Accoppia dispositivo con codice QR**.",
 "Inquadra questo codice. Il telefono e questo Mac devono essere sulla stessa rete Wi-Fi.",
 "Nessuna richiesta sul telefono?",
 "Usa un cavo dati, non uno solo di ricarica, e tieni il telefono sbloccato.",
@@ -187,5 +186,12 @@
 "Controlla ora",
 "Aggiorna a %@…",
 "Cerca aggiornamenti automaticamente",
-"Non avvisarmi più delle nuove versioni"
+"Non avvisarmi più delle nuove versioni",
+"Accoppiato. Ricerca del telefono su questa rete…",
+"Il telefono non accetta connessioni. Sul telefono, disattiva e riattiva il debug wireless.",
+"Apri **Impostazioni › Opzioni sviluppatore** e attiva **Debug USB**. Senza, alcuni telefoni interrompono il debug wireless quando lo schermo si blocca.",
+"Attiva lì **Debug wireless** e tocca **Accoppia dispositivo con codice QR**.",
+"In attesa del telefono… Se il debug wireless è attivo ma non si connette, disattivalo e riattivalo.",
+"Connessione con %@ persa",
+"Sblocca il telefono. Se non si riconnette entro pochi secondi, disattiva e riattiva il debug wireless."
 ]

@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "Mostrar Botões de Navegação";
 "Hide Navigation Buttons" = "Ocultar Botões de Navegação";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "Ative uma vez as **Opções do desenvolvedor**: em **Configurações › Sobre o telefone**, toque em **Número da versão** 7 vezes. No Samsung, o número da versão fica em **Sobre o telefone › Informações de software**.";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "Abra **Configurações › Opções do desenvolvedor**, ative a **Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código QR**.";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "Leia este código. O telefone e este Mac precisam estar na mesma rede Wi-Fi.";
 "No prompt on your phone?" = "O aviso não aparece no telefone?";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "Use um cabo de dados, não um só de carregamento, e mantenha o telefone desbloqueado.";
@@ -187,3 +186,10 @@
 "Update to %@…" = "Atualizar para %@…";
 "Automatically check for updates" = "Procurar atualizações automaticamente";
 "Don't tell me about new versions" = "Não avisar mais sobre novas versões";
+"Paired. Looking for your phone on this network…" = "Pareado. Procurando seu telefone nesta rede…";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Seu telefone não está aceitando conexões. No telefone, desative e ative de novo a depuração por Wi-Fi.";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "Abra **Configurações › Opções do desenvolvedor** e ative a **Depuração USB**. Sem ela, alguns telefones param a depuração por Wi-Fi quando a tela é bloqueada.";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Ative ali a **Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código QR**.";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "Aguardando seu telefone… Se a depuração por Wi-Fi estiver ativada mas não conectar, desative e ative de novo.";
+"Lost the connection to %@" = "A conexão com %@ caiu";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "Desbloqueie o telefone. Se ele não reconectar em alguns segundos, desative e ative de novo a depuração por Wi-Fi.";

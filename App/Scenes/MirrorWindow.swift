@@ -28,7 +28,7 @@ final class MirrorWindowController: NSWindowController {
     UserDefaults.standard.string(forKey: "mirror.audioOutput") ?? "mac"
   }
   private var clipboardBridge: ClipboardBridge?
-  private let deviceDisplayName: String
+  let deviceDisplayName: String
 
   // Screen-state poller — keeps `isScreenOff` in sync with the phone's real
   // display state so the UI doesn't drift after the user manually unlocks.

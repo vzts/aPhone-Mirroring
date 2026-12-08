@@ -1,0 +1,363 @@
+import Darwin
+import Foundation
+
+/// Finds the port a phone's wireless debugging listens on when the phone
+/// doesn't announce it over mDNS.
+///
+/// Android 16's adbd (packages/modules/adb, android17-qpr2-release,
+/// `mdns_pre37.cpp`) asks init to start mdnsd and connects to it once, as soon
+/// as init reports mdnsd as running — before mdnsd listens. The first time
+/// Wireless debugging is turned on after the phone starts, that connect fails
+/// and `_adb-tls-connect._tcp` is never announced, though adbd still listens.
+///
+/// adbd binds port 0, so the kernel picks a port from ip_local_port_range
+/// (32768–60999), and Linux gives bind() odd ports first: connect() keeps the
+/// even ones. Sweep odd ports, then even ones, and ask each open port whether
+/// it speaks adb.
+public enum ADBPortFinder {
+  /// What answered on a port.
+  public enum Service: Sendable, Equatable {
+    case tls     // wireless debugging (Android 11+): asks to switch to TLS
+    case plain   // `adb tcpip`: answers in the clear
+  }
+
+  public struct Match: Sendable, Equatable {
+    public let port: Int
+    public let service: Service
+    public init(port: Int, service: Service) {
+      self.port = port
+      self.service = service
+    }
+  }
+
+  public struct Options: Sendable {
+    public var range: ClosedRange<Int>
+    /// Tried before the range: the last port this phone used, `adb tcpip`'s 5555.
+    public var preferred: [Int]
+    /// Connects in flight at once.
+    public var concurrency: Int
+    /// First try per port. Ports that time out get a second, slower try.
+    public var timeout: TimeInterval
+    public var retryTimeout: TimeInterval
+
+    public init(
+      range: ClosedRange<Int> = 32768...60999,
+      preferred: [Int] = [5555],
+      concurrency: Int = 256,
+      timeout: TimeInterval = 1.0,
+      retryTimeout: TimeInterval = 2.5
+    ) {
+      self.range = range
+      self.preferred = preferred
+      self.concurrency = concurrency
+      self.timeout = timeout
+      self.retryTimeout = retryTimeout
+    }
+  }
+
+  public enum FindError: Error, Sendable, Equatable {
+    case invalidHost(String)
+    /// Nothing at that address answered at all: the phone left the network or
+    /// its IP address changed.
+    case unreachable
+  }
+
+  /// The port adb can connect to at `host`, preferring wireless debugging over
+  /// `adb tcpip`; nil when neither is listening. Cancellable.
+  public static func find(host: String, options: Options = .init()) async throws -> Match? {
+    let address = try ipv4Address(host)
+    guard await isReachable(address) else { throw FindError.unreachable }
+    var plain: Match?
+    for phase in candidatePorts(in: options.range, preferred: options.preferred) {
+      var pending = phase
+      // Wi-Fi drops some connects under load: ports that didn't answer get a
+      // second, slower try before the next phase.
+      for (timeout, concurrency) in [
+        (options.timeout, options.concurrency),
+        (options.retryTimeout, max(16, options.concurrency / 4)),
+      ] where !pending.isEmpty {
+        let sweep = PortSweep(address: address, ports: pending, concurrency: concurrency, timeout: timeout)
+        pending = []
+        for await event in sweep.events() {
+          switch event {
+          case .open(let port):
+            try Task.checkCancellation()
+            switch await service(at: address, port: port) {
+            case .tls?: return Match(port: port, service: .tls)
+            case .plain?: if plain == nil { plain = Match(port: port, service: .plain) }
+            case nil: break
+            }
+          case .timedOut(let ports):
+            pending = ports
+          }
+        }
+        try Task.checkCancellation()
+      }
+    }
+    return plain
+  }
+
+  /// The ports to sweep, in phases: the preferred ones with the range's odd
+  /// ports, then its even ones.
+  public static func candidatePorts(in range: ClosedRange<Int>, preferred: [Int]) -> [[Int]] {
+    var seen = Set<Int>()
+    var first: [Int] = []
+    for port in preferred where (1...65_535).contains(port) && seen.insert(port).inserted {
+      first.append(port)
+    }
+    let lower = max(1, range.lowerBound), upper = min(65_535, range.upperBound)
+    guard lower <= upper else { return [first] }
+    func ports(parity: Int) -> [Int] {
+      stride(from: lower % 2 == parity ? lower : lower + 1, through: upper, by: 2).filter { seen.insert($0).inserted }
+    }
+    return [first + ports(parity: 1), ports(parity: 0)]
+  }
+
+  // MARK: adb handshake
+
+  static let commandCNXN: UInt32 = 0x4e58_4e43  // "CNXN"
+  static let commandAUTH: UInt32 = 0x4854_5541  // "AUTH"
+  static let commandSTLS: UInt32 = 0x534c_5453  // "STLS"
+
+  /// The CONNECT packet adb sends first (protocol.txt).
+  static func connectPacket() -> Data {
+    let payload = Array("host::\0".utf8)
+    let checksum = payload.reduce(UInt32(0)) { $0 &+ UInt32($1) }
+    var data = Data()
+    let header: [UInt32] = [commandCNXN, 0x0100_0001, 256 * 1024, UInt32(payload.count), checksum, ~commandCNXN]
+    for word in header {
+      withUnsafeBytes(of: word.littleEndian) { data.append(contentsOf: $0) }
+    }
+    data.append(contentsOf: payload)
+    return data
+  }
+
+  /// What a reply header says about the port; nil when it isn't adb.
+  static func service(fromReply header: Data) -> Service? {
+    guard header.count >= 24 else { return nil }
+    let bytes = [UInt8](header.prefix(24))
+    func word(_ i: Int) -> UInt32 {
+      UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
+    }
+    let command = word(0)
+    guard word(20) == ~command else { return nil }
+    switch command {
+    case commandSTLS: return .tls
+    case commandCNXN, commandAUTH: return .plain
+    default: return nil
+    }
+  }
+
+  /// Sends CONNECT and reads the reply: adbd answers wireless debugging's
+  /// port with STLS, `adb tcpip`'s with AUTH or CNXN. The socket is closed
+  /// before any TLS starts, so the phone shows nothing.
+  static func service(at address: sockaddr_in, port: Int, timeout: TimeInterval = 1.5) async -> Service? {
+    await Task.detached(priority: .userInitiated) {
+      let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+      guard fd >= 0 else { return nil }
+      defer { close(fd) }
+      PortSweep.configure(fd)
+      guard PortSweep.connect(fd, address, port: port, timeout: timeout) else { return nil }
+      var tv = timeval(tv_sec: Int(timeout), tv_usec: Int32((timeout - Double(Int(timeout))) * 1_000_000))
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+      setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+      let flags = fcntl(fd, F_GETFL)
+      _ = fcntl(fd, F_SETFL, flags & ~O_NONBLOCK)
+      let packet = connectPacket()
+      let sent = packet.withUnsafeBytes { send(fd, $0.baseAddress, $0.count, 0) }
+      guard sent == packet.count else { return nil }
+      var reply = [UInt8](repeating: 0, count: 24)
+      var got = 0
+      while got < reply.count {
+        let n = reply.withUnsafeMutableBytes { recv(fd, $0.baseAddress! + got, $0.count - got, 0) }
+        if n <= 0 { return nil }
+        got += n
+      }
+      return service(fromReply: Data(reply))
+    }.value
+  }
+
+  // MARK: address
+
+  static func ipv4Address(_ host: String) throws -> sockaddr_in {
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    if inet_pton(AF_INET, host, &address.sin_addr) == 1 { return address }
+    var hints = addrinfo()
+    hints.ai_family = AF_INET
+    hints.ai_socktype = SOCK_STREAM
+    var result: UnsafeMutablePointer<addrinfo>?
+    guard getaddrinfo(host, nil, &hints, &result) == 0, let info = result, let sa = info.pointee.ai_addr else {
+      throw FindError.invalidHost(host)
+    }
+    defer { freeaddrinfo(result) }
+    address.sin_addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+    return address
+  }
+
+  /// A closed port answers at once with a reset; if none of a few ports
+  /// answers either way, nothing is at that address.
+  static func isReachable(_ address: sockaddr_in) async -> Bool {
+    let sweep = PortSweep(address: address, ports: [1, 7, 9, 13], concurrency: 4, timeout: 2)
+    for await _ in sweep.events() {}
+    return sweep.answered > 0
+  }
+}
+
+/// Non-blocking TCP connects to many ports of one host, a window at a time.
+final class PortSweep: @unchecked Sendable {
+  enum Event: Sendable {
+    case open(Int)
+    /// Sent once at the end: ports that didn't answer in time.
+    case timedOut([Int])
+  }
+
+  private let address: sockaddr_in
+  private let ports: [Int]
+  private let concurrency: Int
+  private let timeout: TimeInterval
+  private let lock = NSLock()
+  private var cancelled = false
+  private var answeredCount = 0
+
+  /// Ports that answered, open or closed.
+  var answered: Int { lock.withLock { answeredCount } }
+
+  init(address: sockaddr_in, ports: [Int], concurrency: Int, timeout: TimeInterval) {
+    self.address = address
+    self.ports = ports
+    self.concurrency = max(1, concurrency)
+    self.timeout = timeout
+  }
+
+  /// Ends early when the consumer stops listening.
+  func events() -> AsyncStream<Event> {
+    AsyncStream { continuation in
+      continuation.onTermination = { [weak self] _ in self?.cancel() }
+      let thread = Thread { [self] in
+        self.run { continuation.yield($0) }
+        continuation.finish()
+      }
+      thread.qualityOfService = .userInitiated
+      thread.start()
+    }
+  }
+
+  private func cancel() { lock.withLock { cancelled = true } }
+  private var isCancelled: Bool { lock.withLock { cancelled } }
+
+  private func run(_ emit: (Event) -> Void) {
+    var window = min(concurrency, Self.raiseFileLimit(to: concurrency + 64) - 64)
+    window = max(1, window)
+    var next = 0
+    var inflight: [(fd: Int32, port: Int, deadline: UInt64)] = []
+    var timedOut: [Int] = []
+    let timeoutNanos = UInt64(timeout * 1_000_000_000)
+
+    func finish(_ fd: Int32, _ port: Int, error: Int32) {
+      close(fd)
+      switch error {
+      case 0:
+        lock.withLock { answeredCount += 1 }
+        emit(.open(port))
+      case ECONNREFUSED:
+        lock.withLock { answeredCount += 1 }
+      default:
+        // ETIMEDOUT, EHOSTUNREACH and the like: worth another try.
+        timedOut.append(port)
+      }
+    }
+
+    while (next < ports.count || !inflight.isEmpty) && !isCancelled {
+      while inflight.count < window && next < ports.count {
+        let port = ports[next]
+        let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        if fd < 0 {
+          // Out of descriptors: shrink the window and drain first.
+          window = max(1, inflight.count)
+          break
+        }
+        next += 1
+        Self.configure(fd)
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        var target = address
+        target.sin_port = in_port_t(UInt16(port).bigEndian)
+        let result = withUnsafePointer(to: &target) {
+          $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+          }
+        }
+        if result == 0 {
+          finish(fd, port, error: 0)
+        } else if errno == EINPROGRESS {
+          inflight.append((fd, port, DispatchTime.now().uptimeNanoseconds + timeoutNanos))
+        } else {
+          finish(fd, port, error: errno)
+        }
+      }
+      if inflight.isEmpty { continue }
+      var fds = inflight.map { pollfd(fd: $0.fd, events: Int16(POLLOUT), revents: 0) }
+      _ = poll(&fds, nfds_t(fds.count), 20)
+      let now = DispatchTime.now().uptimeNanoseconds
+      var waiting: [(fd: Int32, port: Int, deadline: UInt64)] = []
+      waiting.reserveCapacity(inflight.count)
+      for (i, entry) in inflight.enumerated() {
+        if fds[i].revents != 0 {
+          var error: Int32 = 0
+          var length = socklen_t(MemoryLayout<Int32>.size)
+          getsockopt(entry.fd, SOL_SOCKET, SO_ERROR, &error, &length)
+          finish(entry.fd, entry.port, error: error)
+        } else if now >= entry.deadline {
+          finish(entry.fd, entry.port, error: ETIMEDOUT)
+        } else {
+          waiting.append(entry)
+        }
+      }
+      inflight = waiting
+    }
+    for entry in inflight { close(entry.fd) }
+    if !isCancelled { emit(.timedOut(timedOut)) }
+  }
+
+  /// No SIGPIPE, and close with a reset so finished probes leave nothing in TIME_WAIT.
+  static func configure(_ fd: Int32) {
+    var on: Int32 = 1
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    var off = linger(l_onoff: 1, l_linger: 0)
+    setsockopt(fd, SOL_SOCKET, SO_LINGER, &off, socklen_t(MemoryLayout<linger>.size))
+  }
+
+  /// Blocking connect with a timeout, for a single port.
+  static func connect(_ fd: Int32, _ address: sockaddr_in, port: Int, timeout: TimeInterval) -> Bool {
+    _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+    var target = address
+    target.sin_port = in_port_t(UInt16(port).bigEndian)
+    let result = withUnsafePointer(to: &target) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+      }
+    }
+    if result == 0 { return true }
+    guard errno == EINPROGRESS else { return false }
+    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+    guard poll(&pfd, 1, Int32(timeout * 1000)) == 1 else { return false }
+    var error: Int32 = 0
+    var length = socklen_t(MemoryLayout<Int32>.size)
+    getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length)
+    return error == 0
+  }
+
+  /// Apps start with 256 descriptors; a sweep wants a few hundred more.
+  /// Returns the limit now in effect.
+  static func raiseFileLimit(to wanted: Int) -> Int {
+    var limit = rlimit()
+    guard getrlimit(RLIMIT_NOFILE, &limit) == 0 else { return 256 }
+    if limit.rlim_cur >= rlim_t(wanted) { return Int(min(limit.rlim_cur, rlim_t(Int32.max))) }
+    let target = min(rlim_t(max(wanted, 1024)), limit.rlim_max, rlim_t(OPEN_MAX))
+    var raised = limit
+    raised.rlim_cur = target
+    if setrlimit(RLIMIT_NOFILE, &raised) == 0 { return Int(target) }
+    return Int(limit.rlim_cur)
+  }
+}

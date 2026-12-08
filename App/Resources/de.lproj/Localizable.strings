@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "Navigationstasten einblenden";
 "Hide Navigation Buttons" = "Navigationstasten ausblenden";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "Aktiviere einmalig die **Entwickleroptionen**: Tippe unter **Einstellungen › Über das Telefon** 7-mal auf **Build-Nummer**. Bei Samsung steht die Build-Nummer unter **Telefoninfo › Softwareinformationen**.";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "Öffne **Einstellungen › Entwickleroptionen**, aktiviere **Kabelloses Debugging** und tippe auf **Gerät über QR-Code koppeln**.";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "Scanne diesen Code. Telefon und Mac müssen im selben WLAN sein.";
 "No prompt on your phone?" = "Keine Abfrage auf dem Telefon?";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "Verwende ein Datenkabel statt eines reinen Ladekabels und lass das Telefon entsperrt.";
@@ -187,3 +186,10 @@
 "Update to %@…" = "Auf %@ aktualisieren …";
 "Automatically check for updates" = "Automatisch nach Updates suchen";
 "Don't tell me about new versions" = "Nicht mehr über neue Versionen informieren";
+"Paired. Looking for your phone on this network…" = "Gekoppelt. Telefon wird in diesem Netzwerk gesucht …";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Dein Telefon nimmt keine Verbindungen an. Schalte auf dem Telefon kabelloses Debugging aus und wieder ein.";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "Öffne **Einstellungen › Entwickleroptionen** und aktiviere **USB-Debugging**. Ohne das beenden manche Telefone das kabellose Debugging, sobald der Bildschirm gesperrt wird.";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Aktiviere dort **Kabelloses Debugging** und tippe auf **Gerät über QR-Code koppeln**.";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "Warten auf dein Telefon … Wenn kabelloses Debugging an ist, aber keine Verbindung zustande kommt, schalte es aus und wieder ein.";
+"Lost the connection to %@" = "Verbindung zu %@ verloren";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "Entsperre das Telefon. Wenn es sich nicht innerhalb weniger Sekunden wieder verbindet, schalte kabelloses Debugging aus und wieder ein.";

@@ -13,6 +13,7 @@ public actor ADBWirelessClient {
     case pairingSwitchFailed      // device rejected the pairing
     case connectUnverified        // device known but key not trusted
     case unreachable              // nothing answered at that ip:port
+    case notListening             // the phone answers, but no port takes adb connections
     case addressInvalid(String)   // malformed ip:port
     case adbMissing               // bundled adb not found
     case adb(stderr: String)      // anything else from adb

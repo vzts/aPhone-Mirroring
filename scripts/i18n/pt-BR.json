@@ -159,7 +159,6 @@
 "Mostrar Botões de Navegação",
 "Ocultar Botões de Navegação",
 "Ative uma vez as **Opções do desenvolvedor**: em **Configurações › Sobre o telefone**, toque em **Número da versão** 7 vezes. No Samsung, o número da versão fica em **Sobre o telefone › Informações de software**.",
-"Abra **Configurações › Opções do desenvolvedor**, ative a **Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código QR**.",
 "Leia este código. O telefone e este Mac precisam estar na mesma rede Wi-Fi.",
 "O aviso não aparece no telefone?",
 "Use um cabo de dados, não um só de carregamento, e mantenha o telefone desbloqueado.",
@@ -187,5 +186,12 @@
 "Procurar agora",
 "Atualizar para %@…",
 "Procurar atualizações automaticamente",
-"Não avisar mais sobre novas versões"
+"Não avisar mais sobre novas versões",
+"Pareado. Procurando seu telefone nesta rede…",
+"Seu telefone não está aceitando conexões. No telefone, desative e ative de novo a depuração por Wi-Fi.",
+"Abra **Configurações › Opções do desenvolvedor** e ative a **Depuração USB**. Sem ela, alguns telefones param a depuração por Wi-Fi quando a tela é bloqueada.",
+"Ative ali a **Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código QR**.",
+"Aguardando seu telefone… Se a depuração por Wi-Fi estiver ativada mas não conectar, desative e ative de novo.",
+"A conexão com %@ caiu",
+"Desbloqueie o telefone. Se ele não reconectar em alguns segundos, desative e ative de novo a depuração por Wi-Fi."
 ]

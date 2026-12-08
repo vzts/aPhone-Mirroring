@@ -158,7 +158,6 @@
 "Show Navigation Buttons" = "Afficher les boutons de navigation";
 "Hide Navigation Buttons" = "Masquer les boutons de navigation";
 "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**." = "Activez une fois les **Options pour les développeurs** : dans **Paramètres › À propos du téléphone**, touchez **Numéro de build** 7 fois. Sur Samsung, le numéro de build se trouve dans **À propos du téléphone › Informations sur le logiciel**.";
-"Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**." = "Ouvrez **Paramètres › Options pour les développeurs**, activez **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.";
 "Scan this code. Your phone and this Mac need to be on the same Wi-Fi." = "Scannez ce code. Le téléphone et ce Mac doivent être sur le même réseau Wi-Fi.";
 "No prompt on your phone?" = "Aucune demande sur le téléphone ?";
 "Use a cable that carries data, not a charge-only one, and keep the phone unlocked." = "Utilisez un câble de données, pas un câble de charge seule, et gardez le téléphone déverrouillé.";
@@ -187,3 +186,10 @@
 "Update to %@…" = "Mettre à jour vers %@…";
 "Automatically check for updates" = "Rechercher automatiquement les mises à jour";
 "Don't tell me about new versions" = "Ne plus me signaler les nouvelles versions";
+"Paired. Looking for your phone on this network…" = "Associé. Recherche du téléphone sur ce réseau…";
+"Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Votre téléphone n’accepte pas de connexion. Sur le téléphone, désactivez puis réactivez le débogage sans fil.";
+"Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks." = "Ouvrez **Paramètres › Options pour les développeurs** et activez **Débogage USB**. Sans cela, certains téléphones arrêtent le débogage sans fil quand l’écran se verrouille.";
+"Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Activez-y **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.";
+"Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "En attente de votre téléphone… Si le débogage sans fil est activé mais que rien ne se connecte, désactivez-le puis réactivez-le.";
+"Lost the connection to %@" = "Connexion perdue avec %@";
+"Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again." = "Déverrouillez le téléphone. S’il ne se reconnecte pas dans quelques secondes, désactivez puis réactivez le débogage sans fil.";

@@ -159,7 +159,6 @@
 "Afficher les boutons de navigation",
 "Masquer les boutons de navigation",
 "Activez une fois les **Options pour les développeurs** : dans **Paramètres › À propos du téléphone**, touchez **Numéro de build** 7 fois. Sur Samsung, le numéro de build se trouve dans **À propos du téléphone › Informations sur le logiciel**.",
-"Ouvrez **Paramètres › Options pour les développeurs**, activez **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.",
 "Scannez ce code. Le téléphone et ce Mac doivent être sur le même réseau Wi-Fi.",
 "Aucune demande sur le téléphone ?",
 "Utilisez un câble de données, pas un câble de charge seule, et gardez le téléphone déverrouillé.",
@@ -187,5 +186,12 @@
 "Rechercher maintenant",
 "Mettre à jour vers %@…",
 "Rechercher automatiquement les mises à jour",
-"Ne plus me signaler les nouvelles versions"
+"Ne plus me signaler les nouvelles versions",
+"Associé. Recherche du téléphone sur ce réseau…",
+"Votre téléphone n’accepte pas de connexion. Sur le téléphone, désactivez puis réactivez le débogage sans fil.",
+"Ouvrez **Paramètres › Options pour les développeurs** et activez **Débogage USB**. Sans cela, certains téléphones arrêtent le débogage sans fil quand l’écran se verrouille.",
+"Activez-y **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.",
+"En attente de votre téléphone… Si le débogage sans fil est activé mais que rien ne se connecte, désactivez-le puis réactivez-le.",
+"Connexion perdue avec %@",
+"Déverrouillez le téléphone. S’il ne se reconnecte pas dans quelques secondes, désactivez puis réactivez le débogage sans fil."
 ]

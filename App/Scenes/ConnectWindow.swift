@@ -234,6 +234,7 @@ private struct ConnectBackground: View {
 private struct HomeScreen: View {
   @ObservedObject var pairing: PairingModel
   @ObservedObject var monitor: DeviceMonitor
+  @ObservedObject private var session = SessionCoordinator.shared
   let density: HomeDensity
 
   private var readyDevices: [Device] { monitor.devices.filter { $0.state == .online } }
@@ -264,6 +265,9 @@ private struct HomeScreen: View {
       }
       Spacer().frame(height: regular ? 24 : 16)
       VStack(spacing: 12) {
+        if let lost = session.lostWirelessPhone, readyDevices.isEmpty {
+          LostPhoneCard(name: lost)
+        }
         if !readyDevices.isEmpty {
           ReadyDevicesCard(devices: readyDevices)
         }
@@ -283,13 +287,19 @@ private struct HomeScreen: View {
         .accessibilityLabel(Text("Pairing QR code"))
       VStack(alignment: .leading, spacing: 10) {
         StepRow(number: 1, text: "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**.")
-        StepRow(number: 2, text: "Open **Settings › Developer options**, turn on **Wireless debugging**, and tap **Pair device with QR code**.")
-        StepRow(number: 3, text: "Scan this code. Your phone and this Mac need to be on the same Wi-Fi.")
+        StepRow(number: 2, text: "Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks.")
+        StepRow(number: 3, text: "Turn on **Wireless debugging** there, and tap **Pair device with QR code**.")
+        StepRow(number: 4, text: "Scan this code. Your phone and this Mac need to be on the same Wi-Fi.")
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Divider().opacity(0.5)
       // The QR flow's own state, so it lives on the card rather than floating below.
-      StatusLine(phase: pairing.phase, idleText: "Waiting for your phone…")
+      StatusLine(
+        phase: pairing.phase,
+        idleText: pairing.hasPairedBefore
+          ? "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again."
+          : "Waiting for your phone…"
+      )
     }
     .padding(.horizontal, 14)
     .padding(.top, 16)
@@ -318,6 +328,30 @@ private struct OtherWaysMenu: View {
     .menuStyle(.button)
     .secondaryButtonStyle()
     .fixedSize()
+  }
+}
+
+/// A phone mirrored over Wi-Fi dropped off and hasn't come back.
+private struct LostPhoneCard: View {
+  let name: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Label {
+        Text("Lost the connection to \(name)")
+          .font(.callout.weight(.semibold))
+      } icon: {
+        Image(systemName: "wifi.exclamationmark")
+          .foregroundStyle(.orange)
+      }
+      Text("Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again.")
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .glassPanel()
   }
 }
 

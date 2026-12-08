@@ -69,6 +69,11 @@ final class SessionCoordinator: ObservableObject {
   /// next mirror session ends or they ask for it.
   private var connectDismissed = false
   private var lastOnlineSerials: Set<String> = []
+  /// A phone mirrored over Wi-Fi that dropped off (its name), until a phone
+  /// comes back. Some phones (Galaxy) stop wireless debugging when the screen
+  /// locks with USB debugging off, and it stays off after unlocking; the
+  /// Connect window says what to do.
+  @Published private(set) var lostWirelessPhone: String?
   /// Set by the app delegate; the Connect window lists its online devices.
   weak var monitor: DeviceMonitor?
 
@@ -97,8 +102,12 @@ final class SessionCoordinator: ObservableObject {
     // Reap zombies — when USB is unplugged the device drops out of the publish
     // list, but our Mirror controller still holds a frozen frame. Close it so
     // the Waiting placeholder can take over.
+    if !online.isEmpty { lostWirelessPhone = nil }
     for serial in Array(mirrorWindows.keys) where !onlineSerials.contains(serial) {
       log.notice("device \(serial) gone — closing Mirror")
+      if Self.isWireless(serial), online.isEmpty {
+        lostWirelessPhone = mirrorWindows[serial]?.deviceDisplayName
+      }
       mirrorWindows.removeValue(forKey: serial)?.close()
       pollTasks[serial]?.cancel()
       pollTasks.removeValue(forKey: serial)
@@ -126,6 +135,11 @@ final class SessionCoordinator: ObservableObject {
       Task { await startMirror(for: device) }
       break
     }
+  }
+
+  /// An adb serial for a connection over Wi-Fi: `host:port` or an mDNS name.
+  static func isWireless(_ serial: String) -> Bool {
+    serial.contains(":") || serial.hasSuffix("._adb-tls-connect._tcp")
   }
 
   // MARK: Live settings
