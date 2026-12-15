@@ -53,21 +53,36 @@ public struct UnannouncedConnector: Sendable {
       throw ADBWirelessClient.WirelessError.adb(stderr: String(cString: strerror(error)))
     }
     guard let match else { throw ADBWirelessClient.WirelessError.notListening }
-    try await connect(host, match.port)
-    let serial = "\(host):\(match.port)"
+    return try await connectOnline(host: host, port: match.port)
+  }
+
+  /// adb가 성공을 출력해도 실제 목록에는 아직 offline일 수 있습니다.
+  /// Bonjour가 먼저 연결했다면 같은 휴대폰의 그 연결을 그대로 씁니다.
+  public func connectOnline(host: String, port: Int, announcedSerial: String? = nil) async throws -> String {
+    try Task.checkCancellation()
+    let serial = "\(host):\(port)"
+    try await connect(host, port)
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: onlineTimeout)
     var state: Device.State?
     while true {
-      if let device = try? await devices().first(where: { $0.id == serial }) {
-        if device.state == .online { return serial }
-        state = device.state
+      try Task.checkCancellation()
+      if let snapshot = try? await devices() {
+        if let announcedSerial, snapshot.contains(where: { $0.id == announcedSerial && $0.state == .online }) {
+          return announcedSerial
+        }
+        if let device = snapshot.first(where: { $0.id == serial }) {
+          if device.state == .online { return serial }
+          state = device.state
+          if state == .unauthorized { break }
+        }
       }
       if clock.now >= deadline { break }
       try await Task.sleep(for: pollInterval)
     }
     // Don't leave a dead connection for adb to keep retrying.
-    await disconnect(host, match.port)
+    try Task.checkCancellation()
+    await disconnect(host, port)
     throw state == .unauthorized
       ? ADBWirelessClient.WirelessError.connectUnverified
       : ADBWirelessClient.WirelessError.notListening

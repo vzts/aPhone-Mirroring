@@ -189,9 +189,16 @@
 "Non avvisarmi più delle nuove versioni",
 "Accoppiato. Ricerca del telefono su questa rete…",
 "Il telefono non accetta connessioni. Sul telefono, disattiva e riattiva il debug wireless.",
-"Apri **Impostazioni › Opzioni sviluppatore** e attiva **Debug USB**. Senza, alcuni telefoni interrompono il debug wireless quando lo schermo si blocca.",
+"Apri **Impostazioni › Opzioni sviluppatore**. Su Galaxy seleziona Solo ricarica in **Configurazione USB predefinita** per evitare disconnessioni al blocco.",
 "Attiva lì **Debug wireless** e tocca **Accoppia dispositivo con codice QR**.",
 "In attesa del telefono… Se il debug wireless è attivo ma non si connette, disattivalo e riattivalo.",
 "Connessione con %@ persa",
-"Sblocca il telefono. Se non si riconnette entro pochi secondi, disattiva e riattiva il debug wireless."
+"Sblocca il telefono. Se non si riconnette entro pochi secondi, disattiva e riattiva il debug wireless.",
+"Riconnessione…",
+"Riprova ora",
+"Associa con codice QR",
+"Mantenere la connessione Wi-Fi quando il Galaxy si blocca?",
+"Il modo USB predefinito sarà Solo ricarica. Per trasferire file, scegli Trasferimento file dopo aver collegato il cavo. Se la connessione si interrompe, disattiva e riattiva il debug wireless.",
+"Usa Solo ricarica",
+"Se il Galaxy si disconnette al blocco, scegli Solo ricarica in Opzioni sviluppatore › Configurazione USB predefinita."
 ]

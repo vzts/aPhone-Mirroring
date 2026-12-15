@@ -82,8 +82,57 @@ final class SessionCoordinator: ObservableObject {
     get { Set(UserDefaults.standard.stringArray(forKey: trustedKey) ?? []) }
     set { UserDefaults.standard.set(Array(newValue), forKey: trustedKey) }
   }
-  func trustDevice(_ s: String) { var x = trusted; x.insert(s); trusted = x }
-  func isTrusted(_ s: String) -> Bool { trusted.contains(s) }
+  // IP와 포트는 바뀝니다. 연결이 확인된 무선 기기는 Android ID로도 기억합니다.
+  private let wifiIDsKey = "mirror.trustedWirelessIDs"
+  private var pausedPhones: Set<String> = []
+  private var wirelessIDs: Set<String> {
+    Set(UserDefaults.standard.stringArray(forKey: wifiIDsKey) ?? [])
+  }
+
+  func trustDevice(_ serial: String) {
+    if !serial.contains(":"), !trusted.contains(serial) {
+      trusted = trusted.union([serial])
+    }
+    guard Self.isWireless(serial), let id = monitor?.phoneKey(serial),
+          !wirelessIDs.contains(id) else { return }
+    UserDefaults.standard.set(Array(wirelessIDs.union([id])), forKey: wifiIDsKey)
+  }
+
+  func isTrusted(_ serial: String) -> Bool {
+    if !serial.contains(":"), trusted.contains(serial) { return true }
+    guard Self.isWireless(serial), let id = monitor?.phoneKey(serial) else { return false }
+    return wirelessIDs.contains(id)
+  }
+
+  private func paused(_ serial: String) -> Bool {
+    pausedPhones.contains(monitor?.phoneKey(serial) ?? serial) && Self.isWireless(serial)
+  }
+
+  /// 주소만으로는 신뢰하지 않습니다. 이전 버전에서 저장한 주소는 MAC도 대조합니다.
+  private func rememberWireless(_ serial: String) {
+    guard let id = monitor?.phoneKey(serial) else { return }
+    Task {
+      let address: (host: String, port: Int)
+      let parts = serial.split(separator: ":")
+      if parts.count == 2, let port = Int(parts[1]) {
+        address = (String(parts[0]), port)
+      } else if let service = try? await ResourceLocator.wirelessClient().announcedAddress(for: serial) {
+        address = service
+      } else { return }
+      let known = KnownWirelessPhones()
+      let old = known.phones.first { $0.host == address.host }
+      guard isTrusted(serial) || old?.hardwareAddress != nil else { return }
+      let mac = await ARPTable.hardwareAddress(of: address.host)
+      guard monitor?.phoneKey(serial) == id, !paused(serial) else { return }
+      if !isTrusted(serial) {
+        guard let mac, old?.hardwareAddress == mac, old?.port == nil || trusted.contains(serial) else { return }
+        trustDevice(serial)
+        autoMirrorIfNeeded(devices: monitor?.devices ?? [])
+      }
+      known.record(host: address.host, hardwareAddress: mac, port: address.port)
+    }
+  }
+
   var hasActiveSession: Bool { !mirrorWindows.isEmpty || !fusionWindows.isEmpty }
   /// Anything quitting must tear down first (servers, desktop-mode settings).
   var needsShutdown: Bool { hasActiveSession || !freeformTokens.isEmpty }
@@ -97,7 +146,18 @@ final class SessionCoordinator: ObservableObject {
     PhoneNotificationBridge.shared.sync(devices: devices)
     let online = devices.filter { $0.state == .online }
     let onlineSerials = Set(online.map(\.id))
+    let lostLastPhone = onlineSerials.isEmpty && !lastOnlineSerials.isEmpty
+    let arrived = onlineSerials.subtracting(lastOnlineSerials)
+    autoMirroredSerials.formIntersection(onlineSerials)
+    for serial in lastOnlineSerials.subtracting(onlineSerials) {
+      startingMirrors.removeValue(forKey: serial)
+    }
     lastOnlineSerials = onlineSerials
+    for serial in arrived where Self.isWireless(serial) && !paused(serial) {
+      if isTrusted(serial) { trustDevice(serial) }
+      rememberWireless(serial)
+    }
+    if lostLastPhone { connectController?.pairing.retry() }
 
     // Reap zombies — when USB is unplugged the device drops out of the publish
     // list, but our Mirror controller still holds a frozen frame. Close it so
@@ -120,7 +180,7 @@ final class SessionCoordinator: ObservableObject {
     }
 
     let autoEnabled = UserDefaults.standard.object(forKey: "mirror.autoOnConnect") as? Bool ?? true
-    let known = trusted
+    let known = Set(online.filter { isTrusted($0.id) && !paused($0.id) }.map(\.id))
     let willAutoMirror = autoEnabled && online.contains {
       known.contains($0.id) && mirrorWindows[$0.id] == nil && !autoMirroredSerials.contains($0.id)
     }
@@ -132,8 +192,10 @@ final class SessionCoordinator: ObservableObject {
       if autoMirroredSerials.contains(device.id) { continue }
       if !known.contains(device.id) { continue }
       autoMirroredSerials.insert(device.id)
-      Task { await startMirror(for: device) }
-      break
+      Task {
+        guard !paused(device.id), isTrusted(device.id) else { return }
+        await startMirror(for: device)
+      }
     }
   }
 
@@ -201,6 +263,7 @@ final class SessionCoordinator: ObservableObject {
 
   /// User-initiated: menu bar "Connect a Phone…", Dock click with nothing open.
   func showConnectWindow() {
+    pausedPhones.removeAll()
     connectDismissed = false
     connectBaseline = mirrorWindows.isEmpty ? nil : lastOnlineSerials
     presentConnectWindow(userInitiated: true)
@@ -239,17 +302,24 @@ final class SessionCoordinator: ObservableObject {
 
   /// Serials whose launch is in flight: the window is only registered after
   /// the display lookup, so a second caller in that gap would open another.
-  private var startingMirrors: Set<String> = []
+  private var startingMirrors: [String: UUID] = [:]
 
   func startMirror(for device: Device) async {
+    guard lastOnlineSerials.contains(device.id) else { return }
+    if device.transport == .wifi { pausedPhones.remove(monitor?.phoneKey(device.id) ?? device.id) }
     trustDevice(device.id)
     if let existing = mirrorWindows[device.id] {
       existing.window?.makeKeyAndOrderFront(nil)
       return
     }
-    guard startingMirrors.insert(device.id).inserted else { return }
-    defer { startingMirrors.remove(device.id) }
+    guard startingMirrors[device.id] == nil else { return }
+    let launch = UUID()
+    startingMirrors[device.id] = launch
+    defer {
+      if startingMirrors[device.id] == launch { startingMirrors.removeValue(forKey: device.id) }
+    }
     let pick = try? await adb.pickActiveDisplay(serial: device.id)
+    guard startingMirrors[device.id] == launch, lastOnlineSerials.contains(device.id) else { return }
     let displayId = pick?.id ?? 0
     activePanel[device.id] = (
       id: displayId,
@@ -260,8 +330,11 @@ final class SessionCoordinator: ObservableObject {
     do {
       let c = try makeMirrorWindow(for: device)
       try await launchWithFallbacks(for: device, displayId: displayId, into: c)
+      guard mirrorWindows[device.id] === c else { await c.session.stop(); return }
       startActiveDisplayPolling(for: device)
+      checkGalaxyUSB(device, window: c.window)
     } catch {
+      guard startingMirrors[device.id] == launch else { return }
       // A display the phone doesn't have stops the server right after it
       // connects; only the reason the launcher adds from the server's console
       // ("Display 5 not found") tells it apart from other failures. Other
@@ -274,10 +347,12 @@ final class SessionCoordinator: ObservableObject {
         do {
           let controller = try makeMirrorWindow(for: device)
           try await launchWithFallbacks(for: device, displayId: 0, into: controller)
+          guard mirrorWindows[device.id] === controller else { await controller.session.stop(); return }
           startActiveDisplayPolling(for: device)
+          checkGalaxyUSB(device, window: controller.window)
           return
         } catch {
-          // Second failure — show detailed alert
+          guard startingMirrors[device.id] == launch else { return }
         }
       }
 
@@ -333,25 +408,34 @@ final class SessionCoordinator: ObservableObject {
   /// that phone's mirror and returns what to tell the user: the phone may
   /// already be on screen (under another of its connections, too), or
   /// auto-mirroring may be off.
-  func phonePaired(serial: String) async -> String {
+  func phonePaired(serial: String, automatic: Bool = false) async -> String {
     var phone = monitor?.publishedSerial(for: serial)
     for _ in 0..<10 where phone == nil {  // the monitor may not have seen it yet
+      if Task.isCancelled { return String(localized: "Waiting for your phone…") }
       try? await Task.sleep(nanoseconds: 300_000_000)
       phone = monitor?.publishedSerial(for: serial)
     }
     // adb can report "connected" for a connection that stays offline; there's
     // nothing to mirror yet, and auto-mirror takes over if it comes up.
-    guard let id = phone else { return String(localized: "Connected.") }
+    guard !Task.isCancelled, let id = phone, !paused(id),
+          let device = monitor?.devices.first(where: { $0.id == id && $0.state == .online }) else {
+      return String(localized: "Waiting for your phone…")
+    }
+    if automatic && !isTrusted(serial) && !isTrusted(id) { return String(localized: "Connected.") }
+    trustDevice(serial)
+    trustDevice(id)
     if let existing = mirrorWindows[id] {
       existing.window?.makeKeyAndOrderFront(nil)
       closeConnectWindow()
       return String(localized: "Connected.")
     }
     let autoEnabled = UserDefaults.standard.object(forKey: "mirror.autoOnConnect") as? Bool ?? true
-    guard autoEnabled else { return String(localized: "Connected.") }
-    if !startingMirrors.contains(id) {
+    guard autoEnabled else {
+      checkGalaxyUSB(device, window: connectController?.window)
+      return String(localized: "Connected.")
+    }
+    if startingMirrors[id] == nil {
       autoMirroredSerials.insert(id)
-      let device = monitor?.devices.first { $0.id == id } ?? Device(id: id, state: .online)
       Task { await startMirror(for: device) }
     }
     return String(localized: "Connected. Starting Mirror…")
@@ -511,6 +595,10 @@ final class SessionCoordinator: ObservableObject {
 
   func disconnectWirelessDevice(for device: Device) async {
     guard device.transport == .wifi else { return }
+    pausedPhones.insert(monitor?.phoneKey(device.id) ?? device.id)
+    startingMirrors.removeValue(forKey: device.id)
+    connectDismissed = true
+    closeConnectWindow()
     if let mc = mirrorWindows[device.id] {
       pollTasks[device.id]?.cancel(); pollTasks.removeValue(forKey: device.id); activePanel.removeValue(forKey: device.id)
       autoMirroredSerials.remove(device.id)
@@ -554,9 +642,7 @@ final class SessionCoordinator: ObservableObject {
     let bitrateMbps = (defaults.object(forKey: "mirror.bitrate") as? Int) ?? 8
     let maxFps = (defaults.object(forKey: "mirror.maxFps") as? Int) ?? 60
     let audioOutput = defaults.string(forKey: "mirror.audioOutput") ?? "mac"
-    // A sleeping phone drops its wireless-debugging link, which tears the
-    // mirror down, so it's held awake (screen timeout 30 min) while mirroring.
-    // Not a setting: turning it off would only ever break the mirror.
+    // 미러링 중에는 화면이 자동으로 꺼질 때까지 30분을 기다립니다.
     await prepareScreenOffTimeout(serial: device.id)
     await prepareOnScreenKeyboard(serial: device.id)
 
@@ -601,6 +687,7 @@ final class SessionCoordinator: ObservableObject {
     while index < steps.count {
       let step = steps[index]
       if index > 0 { await controller.session.stop() }
+      guard mirrorWindows[device.id] === controller else { throw CancellationError() }
       do {
         try await launchSession(for: device, displayId: displayId, into: controller,
                                 audioEnabled: step.audio, codecOverride: step.codec, encoder: step.encoder)
@@ -817,6 +904,16 @@ final class SessionCoordinator: ObservableObject {
     } catch {
       log.error("relaunch failed: \(error)")
     }
+  }
+
+  func configureGalaxyUSB(for device: Device) {
+    guard let window = mirrorWindows[device.id]?.window ?? connectController?.window else { return }
+    window.makeKeyAndOrderFront(nil)
+    checkGalaxyUSB(device, window: window, manual: true)
+  }
+
+  func canConfigureGalaxyUSB(for device: Device) -> Bool {
+    device.isSamsung && device.transport == .wifi && (mirrorWindows[device.id] != nil || connectController != nil)
   }
 
   // MARK: troubleshooting

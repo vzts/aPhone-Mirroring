@@ -189,9 +189,16 @@
 "No avisarme de nuevas versiones",
 "Vinculado. Buscando tu teléfono en esta red…",
 "Tu teléfono no acepta conexiones. En el teléfono, desactiva y vuelve a activar la depuración inalámbrica.",
-"Abre **Ajustes › Opciones para desarrolladores** y activa **Depuración USB**. Sin ella, algunos teléfonos detienen la depuración inalámbrica al bloquearse la pantalla.",
+"Abre **Ajustes › Opciones de desarrollador**. En un Galaxy, selecciona Solo carga en **Configuración USB predeterminada** para evitar cortes al bloquearlo.",
 "Activa ahí **Depuración inalámbrica** y toca **Vincular dispositivo con código QR**.",
 "Esperando a tu teléfono… Si la depuración inalámbrica está activada pero no se conecta, desactívala y vuelve a activarla.",
 "Se perdió la conexión con %@",
-"Desbloquea el teléfono. Si no se vuelve a conectar en unos segundos, desactiva y vuelve a activar la depuración inalámbrica."
+"Desbloquea el teléfono. Si no se vuelve a conectar en unos segundos, desactiva y vuelve a activar la depuración inalámbrica.",
+"Reconectando…",
+"Reintentar ahora",
+"Vincular con código QR",
+"¿Mantener la conexión Wi-Fi al bloquear el Galaxy?",
+"El modo USB predeterminado será Solo carga. Para transferir archivos, selecciona Transferencia de archivos al conectar el cable. Si se corta la conexión, desactiva y vuelve a activar la depuración inalámbrica.",
+"Usar Solo carga",
+"Si tu Galaxy se desconecta al bloquearlo, elige Solo carga en Opciones de desarrollador › Configuración USB predeterminada."
 ]

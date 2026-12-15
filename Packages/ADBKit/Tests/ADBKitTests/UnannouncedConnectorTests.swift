@@ -94,3 +94,46 @@ final class UnannouncedConnectorTests: XCTestCase {
     }
   }
 }
+
+extension UnannouncedConnectorTests {
+  func testAnnouncedAliasCanWinRaceWithDirectConnect() async throws {
+    let alias = "mine._adb-tls-connect._tcp"
+    let c = connector(match: nil, devices: { poll in
+      [Device(id: "other", state: .online), Device(id: alias, state: poll > 1 ? .online : .offline)]
+    }, calls: Calls())
+    let serial = try await c.connectOnline(host: "phone", port: 1234, announcedSerial: alias)
+    XCTAssertEqual(serial, alias)
+  }
+
+  func testOtherOnlinePhoneIsNotSuccess() async {
+    var c = connector(match: nil, devices: { _ in [Device(id: "other", state: .online)] }, calls: Calls())
+    c.onlineTimeout = .zero
+    await assertThrows(.notListening) { _ = try await c.connectOnline(host: "phone", port: 1234) }
+  }
+
+  func testCancellationDoesNotDisconnectNewConnection() async {
+    let calls = Calls()
+    let c = connector(match: nil, devices: { _ in [] }, calls: calls)
+    let task = Task { try await c.connectOnline(host: "phone", port: 1234) }
+    task.cancel()
+    do { _ = try await task.value; XCTFail() } catch { XCTAssertTrue(error is CancellationError) }
+    let disconnected = await calls.disconnected
+    XCTAssertTrue(disconnected.isEmpty)
+  }
+}
+
+extension UnannouncedConnectorTests {
+  func testOnlyCacheExactConnectionService() {
+    let services = """
+      List of discovered mdns services
+      mine   _adb-tls-pairing._tcp   192.168.0.4:37000
+      other  _adb-tls-connect._tcp   192.168.0.5:37001
+      mine   _adb-tls-connect._tcp   192.168.0.4:99000
+      mine   _adb-tls-connect._tcp   192.168.0.4:37002
+      """
+    let found = ADBWirelessClient.address(for: "mine._adb-tls-connect._tcp", in: services)
+    XCTAssertEqual(found?.host, "192.168.0.4")
+    XCTAssertEqual(found?.port, 37002)
+    XCTAssertNil(ADBWirelessClient.address(for: "missing._adb-tls-connect._tcp", in: services))
+  }
+}

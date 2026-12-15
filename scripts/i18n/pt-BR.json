@@ -189,9 +189,16 @@
 "Não avisar mais sobre novas versões",
 "Pareado. Procurando seu telefone nesta rede…",
 "Seu telefone não está aceitando conexões. No telefone, desative e ative de novo a depuração por Wi-Fi.",
-"Abra **Configurações › Opções do desenvolvedor** e ative a **Depuração USB**. Sem ela, alguns telefones param a depuração por Wi-Fi quando a tela é bloqueada.",
+"Abra **Configurações › Opções do desenvolvedor**. No Galaxy, escolha Apenas carregar em **Configuração USB padrão** para evitar a desconexão ao bloquear a tela.",
 "Ative ali a **Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código QR**.",
 "Aguardando seu telefone… Se a depuração por Wi-Fi estiver ativada mas não conectar, desative e ative de novo.",
 "A conexão com %@ caiu",
-"Desbloqueie o telefone. Se ele não reconectar em alguns segundos, desative e ative de novo a depuração por Wi-Fi."
+"Desbloqueie o telefone. Se ele não reconectar em alguns segundos, desative e ative de novo a depuração por Wi-Fi.",
+"Reconectando…",
+"Tentar novamente",
+"Parear com código QR",
+"Manter a conexão Wi-Fi ao bloquear o Galaxy?",
+"O modo USB padrão será Apenas carregar. Para transferir arquivos, escolha Transferência de arquivos ao conectar o cabo. Se a conexão cair, desative e reative a depuração sem fio.",
+"Usar Apenas carregar",
+"Se o Galaxy desconectar ao bloquear a tela, selecione Apenas carregar em Opções do desenvolvedor › Configuração USB padrão."
 ]
