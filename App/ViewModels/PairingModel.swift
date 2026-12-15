@@ -1,16 +1,12 @@
 import Combine
+import AppKit
+import Network
 import Foundation
 import ADBKit
 import DeviceDiscovery
 import SharedModels
 
-/// Wireless pairing flow behind the Connect window: QR pairing (auto), pairing
-/// code, and manual IP. After a successful pair it waits for adb's mDNS
-/// auto-connect, trusts the resulting serial so Mirror opens on its own, and
-/// only falls back to an explicit `adb connect` if the phone never shows up —
-/// at the port it announced, or, when it announced none, at the one
-/// `ADBPortFinder` finds. While the window is open it also looks for phones
-/// paired before that are on the network without announcing themselves.
+/// 연결 창에서 새 휴대폰을 등록하고 이미 등록한 휴대폰을 다시 찾습니다.
 @MainActor
 final class PairingModel: ObservableObject {
   enum Phase: Equatable {
@@ -33,8 +29,12 @@ final class PairingModel: ObservableObject {
   /// Looks again and again while the window is open, so odd ports only.
   private let rescueConnector: UnannouncedConnector
   private let knownPhones = KnownWirelessPhones()
-  /// Addresses whose hardware address was read this session.
-  private var rememberedHosts: Set<String> = []
+  private var announced = Set<WirelessEndpoint>()
+  private var wakeObserver: AnyCancellable?
+  private var pathMonitor: NWPathMonitor?
+  private var lastPath: NWPath?
+  private var refreshTask: Task<Void, Never>?
+  private var pairingTask: Task<Void, Never>?
   private var rescue: WirelessRescue!
   /// Between start() and stop(): the Connect window is open.
   private var isActive = false
@@ -53,7 +53,8 @@ final class PairingModel: ObservableObject {
       announcedHosts: { [weak self] in Set(self?.connectEndpoints.map(\.host) ?? []) },
       isBusy: { [weak self] in
         guard let self else { return true }
-        if self.phase.isWorking { return true }
+        if !self.isActive || self.phase.isWorking { return true }
+        if SessionCoordinator.shared.monitor?.waitingForInitialDiscovery == true { return true }
         return await self.onlineSerials().isEmpty == false
       },
       hardwareAddress: { await ARPTable.hardwareAddress(of: $0) },
@@ -61,6 +62,12 @@ final class PairingModel: ObservableObject {
         guard let self else { throw CancellationError() }
         print("[wireless] looking for adb on \(host)")
         return try await self.rescueConnector.connect(host: host)
+      },
+      endpoints: { [weak self] in self?.connectEndpoints ?? [] },
+      trusted: { SessionCoordinator.shared.isTrusted($0) },
+      direct: { [weak self] host, port, serial in
+        guard let self, self.isActive, !self.phase.isWorking else { throw CancellationError() }
+        return try await self.connector.connectOnline(host: host, port: port, announcedSerial: serial)
       }
     ))
     browserSink = browser.objectWillChange.sink { [weak self] _ in
@@ -98,8 +105,22 @@ final class PairingModel: ObservableObject {
   }
 
   func start() {
+    guard !isActive else { startRescue(); return }
     isActive = true
     browser.start()
+    wakeObserver = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+      .sink { [weak self] _ in Task { @MainActor in self?.networkChanged() } }
+    let monitor = NWPathMonitor()
+    pathMonitor = monitor
+    monitor.pathUpdateHandler = { [weak self, weak monitor] path in
+      Task { @MainActor in
+        guard let self, let monitor, self.pathMonitor === monitor else { return }
+        defer { self.lastPath = path }
+        guard let last = self.lastPath, last != path, path.status == .satisfied else { return }
+        self.networkChanged()
+      }
+    }
+    monitor.start(queue: .main)
     #if DEBUG
     // `-DMSimulatePairedHost <ip>`: carry on as if that phone just paired.
     if let host = UserDefaults.standard.string(forKey: "DMSimulatePairedHost"), !phase.isWorking {
@@ -110,13 +131,37 @@ final class PairingModel: ObservableObject {
     startRescue()
   }
 
+  private func networkChanged() {
+    refreshTask?.cancel()
+    refreshTask = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(400))
+      guard !Task.isCancelled else { return }
+      self?.retry()
+    }
+  }
+
+  func retry() {
+    guard isActive, !phase.isWorking else { return }
+    clearStatus()
+    announced.removeAll()
+    browser.stop()
+    browser.start()
+    startRescue()
+  }
+
   private func startRescue() {
-    guard isActive else { return }
+    guard isActive, !phase.isWorking, hasPairedBefore || !announced.isEmpty else { return }
     rescue.start { [weak self] serial, host in self?.rescued(serial: serial, host: host) }
   }
 
   func stop() {
     isActive = false
+    wakeObserver = nil
+    pathMonitor?.cancel()
+    pathMonitor = nil
+    lastPath = nil
+    refreshTask?.cancel()
+    pairingTask?.cancel()
     browser.stop()
     rescue.stop()
   }
@@ -150,14 +195,18 @@ final class PairingModel: ObservableObject {
     guard !phase.isWorking else { return }
     if code.isEmpty {
       phase = .working(String(localized: "Connecting…"))
-      Task {
+      rescue.stop()
+      pairingTask = Task {
         do {
-          try await wireless.connect(host: host, port: port)
-          SessionCoordinator.shared.trustDevice("\(host):\(port)")
-          remember(host)
-          phase = .succeeded(await SessionCoordinator.shared.phonePaired(serial: "\(host):\(port)"))
+          let serial = try await connector.connectOnline(host: host, port: port)
+          try Task.checkCancellation()
+          trust(serial)
+          remember(host, port: port)
+          phase = .succeeded(await SessionCoordinator.shared.phonePaired(serial: serial))
         } catch {
+          guard !Task.isCancelled else { return }
           phase = .failed(Self.describe(error))
+          startRescue()
         }
       }
     } else {
@@ -168,7 +217,14 @@ final class PairingModel: ObservableObject {
   }
 
   private func browserChanged() {
-    rememberAnnouncedPhones()
+    guard isActive else { return }
+    let knownHosts = Set(knownPhones.hosts)
+    let available = Set(connectEndpoints.filter {
+      $0.kind == .tlsConnect && (SessionCoordinator.shared.isTrusted($0.serial) || knownHosts.contains($0.host))
+    })
+    let added = available.subtracting(announced)
+    announced = available
+    if !added.isEmpty { startRescue() }
     if let host = pairedHostAwaitingPhone, !phase.isWorking,
        connectEndpoints.contains(where: { $0.host == host }) {
       // The phone that paired but took no connection is announcing itself now.
@@ -185,24 +241,14 @@ final class PairingModel: ObservableObject {
     }
   }
 
-  /// Where trusted phones announce themselves, for when they someday don't.
-  private func rememberAnnouncedPhones() {
-    for endpoint in connectEndpoints where endpoint.kind == .tlsConnect
-      && SessionCoordinator.shared.isTrusted("\(endpoint.serviceName)._adb-tls-connect._tcp")
-      && !rememberedHosts.contains(endpoint.host) {
-      rememberedHosts.insert(endpoint.host)
-      remember(endpoint.host)
-    }
-  }
-
   /// Our phone is at `host` right now (it paired, connected, or announced
   /// itself): keep the address with the hardware address answering there.
   /// In the background: reading it can take a moment, and mirroring needn't wait.
-  private func remember(_ host: String) {
+  private func remember(_ host: String, port: Int? = nil) {
     Task {
       let mac = await ARPTable.hardwareAddress(of: host)
       print("[wireless] remembering \(host) at \(mac ?? "an unknown hardware address")")
-      knownPhones.record(host: host, hardwareAddress: mac)
+      knownPhones.record(host: host, hardwareAddress: mac, port: port)
     }
   }
 
@@ -210,7 +256,7 @@ final class PairingModel: ObservableObject {
   private func run(pairHost: String, pair: (() async throws -> Void)?) {
     phase = .working(pair == nil ? String(localized: "Connecting…") : String(localized: "Pairing…"))
     rescue.stop()
-    Task {
+    pairingTask = Task {
       do {
         if let pair {
           try await pair()
@@ -218,9 +264,11 @@ final class PairingModel: ObservableObject {
         }
         pairedHostAwaitingPhone = nil
         let serial = try await finishPairing(host: pairHost)
-        remember(pairHost)
+        try Task.checkCancellation()
+        remember(pairHost, port: port(for: serial))
         phase = .succeeded(await SessionCoordinator.shared.phonePaired(serial: serial))
       } catch {
+        guard !Task.isCancelled else { return }
         qrPairingStarted = false
         if (error as? ADBWirelessClient.WirelessError) == .notListening {
           pairedHostAwaitingPhone = pairHost
@@ -232,45 +280,55 @@ final class PairingModel: ObservableObject {
     }
   }
 
-  /// A phone paired before turned up without announcing itself.
+  private func port(for serial: String) -> Int? {
+    if let endpoint = connectEndpoints.first(where: { $0.serial == serial }) { return endpoint.port }
+    return serial.split(separator: ":").last.flatMap { Int($0) }
+  }
+
+  /// 앱이 직접 연결한 경우에도 mDNS와 IP 주소가 같은 휴대폰을 가리킵니다.
   private func rescued(serial: String, host: String) {
-    trust(serial)
-    // Its hardware address was just matched; this moves it to the front.
-    knownPhones.record(host: host, hardwareAddress: nil)
-    Task { phase = .succeeded(await SessionCoordinator.shared.phonePaired(serial: serial)) }
+    guard isActive, !phase.isWorking else { return }
+    pairingTask = Task {
+      let status = await SessionCoordinator.shared.phonePaired(serial: serial, automatic: true)
+      guard !Task.isCancelled, isActive else { return }
+      if SessionCoordinator.shared.isTrusted(serial) { remember(host, port: port(for: serial)) }
+      if await onlineSerials().isEmpty {
+        clearStatus()
+        startRescue()
+      } else {
+        phase = .succeeded(status)
+      }
+    }
   }
 
   private func trust(_ serial: String) {
     SessionCoordinator.shared.trustDevice(serial)
   }
 
-  /// adb auto-connects freshly paired phones over mDNS within a second or two.
-  /// Trust whatever serial that produces; connect by hand only if it doesn't.
-  /// Waits 4 s: a phone that hasn't announced itself by then (Android 16, see
-  /// ADBPortFinder) usually never will. Returns the serial it came online as.
   private func finishPairing(host: String) async throws -> String {
+    // 처음에는 adb가 먼저 연결할 시간을 주고 포트가 보이면 곧바로 연결합니다.
     for _ in 0..<8 {
-      if let endpoint = connectEndpoints.first(where: { $0.host == host }) {
-        let mdnsSerial = "\(endpoint.serviceName)._adb-tls-connect._tcp"
-        let ipSerial = "\(endpoint.host):\(endpoint.port)"
-        SessionCoordinator.shared.trustDevice(mdnsSerial)
-        SessionCoordinator.shared.trustDevice(ipSerial)
-        let online = (try? await adb.listDevices())?.filter { $0.state == .online }.map(\.id) ?? []
-        if online.contains(mdnsSerial) { return mdnsSerial }
-        if online.contains(ipSerial) { return ipSerial }
-        if let other = online.first(where: { $0.hasPrefix(endpoint.serviceName) }) { return other }
+      try await Task.sleep(for: .milliseconds(200))
+      guard let endpoint = connectEndpoints.first(where: { $0.kind == .tlsConnect && $0.host == host }) else { continue }
+      let online = await onlineSerials()
+      let serial: String
+      if let existing = online.first(where: { $0 == endpoint.serial || $0 == endpoint.address }) {
+        serial = existing
+      } else {
+        do {
+          serial = try await connector.connectOnline(host: host, port: endpoint.port, announcedSerial: endpoint.serial)
+        } catch ADBWirelessClient.WirelessError.unreachable {
+          break
+        }
       }
-      try await Task.sleep(nanoseconds: 500_000_000)
+      try Task.checkCancellation()
+      trust(endpoint.serial)
+      trust(serial)
+      return serial
     }
-    if let endpoint = connectEndpoints.first(where: { $0.host == host }) {
-      try await wireless.connect(host: endpoint.host, port: endpoint.port)
-      return "\(endpoint.host):\(endpoint.port)"
-    }
-    // Paired, but the phone never announced where to connect (Android 16's
-    // adbd can fail to; see ADBPortFinder). Find the port ourselves.
-    print("[wireless] \(host) paired but announced no connect port — looking for it")
     phase = .working(String(localized: "Paired. Looking for your phone on this network…"))
     let serial = try await connector.connect(host: host)
+    try Task.checkCancellation()
     trust(serial)
     return serial
   }

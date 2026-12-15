@@ -11,6 +11,12 @@ public final class DeviceMonitor: ObservableObject {
   private let adb: ADBClient
   private let adbBinary: URL?
   private var trackTask: Task<Void, Never>?
+  // 서버가 막 시작됐을 때 Bonjour와 IP로 같은 기기에 두 번 연결하지 않습니다.
+  private var discoveryDeadline: ContinuousClock.Instant?
+  public var waitingForInitialDiscovery: Bool {
+    guard let discoveryDeadline else { return false }
+    return ContinuousClock.now < discoveryDeadline
+  }
   /// Per-serial cache of SDK/manufacturer/model gathered via `getprop`. Skip
   /// re-querying every time host:track-devices pings us; props are static for
   /// the device's session.
@@ -28,7 +34,6 @@ public final class DeviceMonitor: ObservableObject {
 
   public func start() {
     guard trackTask == nil else { return }
-    bootstrapServer()
     trackTask = Task { [weak self] in
       await self?.trackLoop()
     }
@@ -39,19 +44,13 @@ public final class DeviceMonitor: ObservableObject {
     trackTask = nil
   }
 
-  /// Ensure an `adb` server is running on 127.0.0.1:5037. Without it, host:* commands
-  /// fail with "cannot connect to daemon".
-  private func bootstrapServer() {
+  // 5037번 포트를 다른 개발 도구와 공유합니다. 서버가 없을 때만 시작합니다.
+  private func bootstrapServer() async {
     guard let binary = adbBinary else { return }
-    let process = Process()
-    process.executableURL = binary
-    process.arguments = ["start-server"]
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
+    discoveryDeadline = .now.advanced(by: .seconds(1))
     do {
-      try process.run()
-      process.waitUntilExit()
+      try await ADBWirelessClient(adbBinary: binary).startServer()
+      discoveryDeadline = .now.advanced(by: .seconds(1))
     } catch {
       lastError = "adb start-server: \(error)"
     }
@@ -60,24 +59,44 @@ public final class DeviceMonitor: ObservableObject {
   /// `host:track-devices` keeps the connection open and pushes a fresh device list
   /// every time the daemon's view changes (USB plug, Wi-Fi pair, auth change).
   private func trackLoop() async {
+    await bootstrapServer()
+    var failures = 0
     while !Task.isCancelled {
       do {
-        try await trackOnce()
+        try await trackOnce { failures = 0 }
       } catch {
-        await MainActor.run { self.lastError = "\(error)" }
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard !Task.isCancelled else { return }
+        lastError = "\(error)"
+        if !devices.isEmpty { devices = [] }
+        propsCache.removeAll()
+        publishedSerials.removeAll()
+        if failures % 5 == 0 { await bootstrapServer() }
+        failures += 1
+        try? await Task.sleep(for: failures == 1 ? .milliseconds(150) : .seconds(1.5))
       }
     }
   }
 
-  private func trackOnce() async throws {
+  private func trackOnce(onUpdate: () -> Void) async throws {
     let conn = ADBConnection()
+    defer { Task { await conn.close() } }
     try await conn.open()
     try await conn.sendCommand("host:track-devices-l")
     while !Task.isCancelled {
-      let payload = try await conn.readLengthPrefixedString()
+      let payload = try await withTaskCancellationHandler {
+        try await conn.readLengthPrefixedString()
+      } onCancel: {
+        Task { await conn.close() }
+      }
+      try Task.checkCancellation()
+      onUpdate()
       let parsed = payload.split(separator: "\n").compactMap(ADBClient.parseDeviceLine)
+      // 재접속 시 같은 IP와 포트를 다른 기기가 쓸 수 있습니다.
+      let live = Set(parsed.filter { $0.state == .online }.map(\.id))
+      if !live.isEmpty { discoveryDeadline = nil }
+      propsCache = propsCache.filter { live.contains($0.key) }
       let enriched = await enrich(parsed)
+      try Task.checkCancellation()
       await MainActor.run {
         let collapsed = PhoneConnections.collapse(
           enriched, phoneKey: self.phoneKey, current: self.publishedSerials, preferred: self.isPreferredSerial)
@@ -86,7 +105,6 @@ public final class DeviceMonitor: ObservableObject {
         self.lastError = nil
       }
     }
-    await conn.close()
   }
 
   /// The online serial `devices` lists for the phone behind `serial`, which
@@ -96,7 +114,7 @@ public final class DeviceMonitor: ObservableObject {
     return phoneKey(serial).flatMap { publishedSerials[$0] }
   }
 
-  private func phoneKey(_ serial: String) -> String? {
+  public func phoneKey(_ serial: String) -> String? {
     guard let key = propsCache[serial]?.phoneID, !key.isEmpty else { return nil }
     return key
   }
@@ -148,7 +166,7 @@ public final class DeviceMonitor: ObservableObject {
       let name = lines.count > 3 && lines[3] != "null" ? lines[3] : ""
       // Unique per phone, unlike ro.serialno (shared by emulators of one image
       // and by phones that report 0123456789ABCDEF).
-      let phoneID = lines.count > 4 && lines[4] != "null" ? lines[4] : ""
+      let phoneID = lines.count > 4 && (1...16).contains(lines[4].count) && lines[4].allSatisfy(\.isHexDigit) ? lines[4] : ""
       var d = device
       d.androidSDK = sdk
       d.manufacturer = manufacturer

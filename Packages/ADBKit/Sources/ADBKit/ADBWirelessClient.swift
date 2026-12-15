@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SharedModels
 
 /// Pair / connect / disconnect operations for Android 11+ Wireless ADB.
@@ -25,6 +26,31 @@ public actor ADBWirelessClient {
     self.adbBinary = adbBinary
   }
 
+  public func startServer() async throws {
+    let result = try await runAdb(["start-server"], timeout: 10)
+    guard result.status == 0 else { throw WirelessError.adb(stderr: result.stdout) }
+  }
+
+  /// 자동으로 붙은 기기도 다음 연결에서 쓸 주소를 기억합니다.
+  public func announcedAddress(for serial: String) async throws -> (host: String, port: Int)? {
+    let result = try await runAdb(["mdns", "services"], timeout: 3)
+    guard result.status == 0 else { return nil }
+    return Self.address(for: serial, in: result.stdout)
+  }
+
+  static func address(for serial: String, in services: String) -> (host: String, port: Int)? {
+    for row in services.split(separator: "\n") {
+      let fields = row.split(whereSeparator: \.isWhitespace)
+      guard fields.count == 3, fields[1] == "_adb-tls-connect._tcp",
+            "\(fields[0]).\(fields[1])" == serial else { continue }
+      let parts = fields[2].split(separator: ":")
+      guard parts.count == 2, let port = Int(parts[1]), (1...65535).contains(port),
+            let address = IPv4Address(String(parts[0])) else { continue }
+      return (address.debugDescription, port)
+    }
+    return nil
+  }
+
   /// `adb pair <host>:<port> <6-digit-code>`.
   /// Returns when adb reports success; throws WirelessError otherwise.
   public func pair(host: String, port: Int, code: String) async throws {
@@ -34,9 +60,9 @@ public actor ADBWirelessClient {
     }
     print("[wireless] adb pair \(host):\(port) <code>")
     let result = try await runAdb(["pair", "\(host):\(port)", code], timeout: 20)
-    print("[wireless] pair exit=\(result.status) stdout=\(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) stderr=\(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+    print("[wireless] pair exit=\(result.status) stdout=\(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))")
     if result.status != 0 || result.stdout.lowercased().contains("failed") {
-      throw classifyPairing(stdout: result.stdout, stderr: result.stderr)
+      throw classifyPairing(output: result.stdout)
     }
   }
 
@@ -45,9 +71,10 @@ public actor ADBWirelessClient {
     try validate(host: host, port: port)
     print("[wireless] adb connect \(host):\(port)")
     let result = try await runAdb(["connect", "\(host):\(port)"], timeout: 10)
-    print("[wireless] connect exit=\(result.status) stdout=\(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) stderr=\(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-    let combined = (result.stdout + result.stderr).lowercased()
-    if combined.contains("failed") || combined.contains("cannot") {
+    print("[wireless] connect exit=\(result.status) stdout=\(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))")
+    let combined = result.stdout.lowercased()
+    if result.status != 0 || combined.contains("failed") || combined.contains("cannot")
+      || combined.contains("unable") || combined.contains("refused") {
       throw classifyConnect(text: combined)
     }
   }
@@ -68,7 +95,6 @@ public actor ADBWirelessClient {
   private struct AdbResult {
     let status: Int32
     let stdout: String
-    let stderr: String
   }
 
   private func runAdb(_ args: [String], timeout: TimeInterval) async throws -> AdbResult {
@@ -79,10 +105,11 @@ public actor ADBWirelessClient {
     process.executableURL = adbBinary
     process.arguments = args
     let outPipe = Pipe()
-    let errPipe = Pipe()
-    process.standardOutput = outPipe
-    process.standardError = errPipe
 
+    process.standardOutput = outPipe
+    process.standardError = outPipe
+
+    try Task.checkCancellation()
     try process.run()
 
     // Kill the process if it overruns; pairing in particular can hang waiting on user input.
@@ -91,23 +118,27 @@ public actor ADBWirelessClient {
       if process.isRunning { process.terminate() }
     }
 
-    return try await withCheckedThrowingContinuation { cont in
-      DispatchQueue.global(qos: .userInitiated).async {
-        process.waitUntilExit()
-        killer.cancel()
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-        cont.resume(returning: AdbResult(
-          status: process.terminationStatus,
-          stdout: String(data: outData, encoding: .utf8) ?? "",
-          stderr: String(data: errData, encoding: .utf8) ?? ""
-        ))
+    let result: AdbResult = await withTaskCancellationHandler {
+      await withCheckedContinuation { cont in
+        DispatchQueue.global(qos: .userInitiated).async {
+          let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+          process.waitUntilExit()
+          killer.cancel()
+          cont.resume(returning: AdbResult(
+            status: process.terminationStatus,
+            stdout: String(decoding: outData, as: UTF8.self)
+          ))
+        }
       }
+    } onCancel: {
+      if process.isRunning { process.terminate() }
     }
+    try Task.checkCancellation()
+    return result
   }
 
-  private func classifyPairing(stdout: String, stderr: String) -> WirelessError {
-    let text = (stdout + stderr).lowercased()
+  private func classifyPairing(output: String) -> WirelessError {
+    let text = output.lowercased()
     if text.contains("connection refused") || text.contains("timeout") || text.contains("timed out") {
       return .pairingTimeout
     }
@@ -124,7 +155,7 @@ public actor ADBWirelessClient {
     if text.contains("missing port") || text.contains("malformed") {
       return .addressInvalid(text)
     }
-    if text.contains("not authorized") || text.contains("unverified") || text.contains("not trusted") {
+    if text.contains("authenticate") || text.contains("not authorized") || text.contains("unverified") || text.contains("not trusted") {
       return .connectUnverified
     }
     // No pairing happens on this path, so a pairing timeout would send people

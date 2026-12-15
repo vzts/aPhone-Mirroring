@@ -131,6 +131,7 @@ struct ConnectView: View {
   @ObservedObject var pairing: PairingModel
   @ObservedObject var monitor: DeviceMonitor
   @State private var route: ConnectRoute = ConnectView.initialRoute
+  @State private var showQR = false
   @State private var autoOpenedCandidates: Set<String> = []
 
   private static var initialRoute: ConnectRoute {
@@ -152,10 +153,10 @@ struct ConnectView: View {
           // Whole screen when it fits, a denser one when it doesn't, scrolling
           // only as a last resort — the status line must never fall off.
           ViewThatFits(in: .vertical) {
-            HomeScreen(pairing: pairing, monitor: monitor, density: .regular).modifier(ScreenPadding())
-            HomeScreen(pairing: pairing, monitor: monitor, density: .compact).modifier(ScreenPadding())
+            HomeScreen(pairing: pairing, monitor: monitor, showQR: $showQR, density: .regular).modifier(ScreenPadding())
+            HomeScreen(pairing: pairing, monitor: monitor, showQR: $showQR, density: .compact).modifier(ScreenPadding())
             ScrollView(.vertical) {
-              HomeScreen(pairing: pairing, monitor: monitor, density: .compact).modifier(ScreenPadding())
+              HomeScreen(pairing: pairing, monitor: monitor, showQR: $showQR, density: .compact).modifier(ScreenPadding())
             }
             .scrollIndicators(.never)
           }
@@ -235,7 +236,14 @@ private struct HomeScreen: View {
   @ObservedObject var pairing: PairingModel
   @ObservedObject var monitor: DeviceMonitor
   @ObservedObject private var session = SessionCoordinator.shared
+  @Binding var showQR: Bool
   let density: HomeDensity
+
+  private var reconnecting: Bool {
+    guard readyDevices.isEmpty, !showQR, pairing.hasPairedBefore || session.lostWirelessPhone != nil else { return false }
+    if case .idle = pairing.phase { return true }
+    return false
+  }
 
   private var readyDevices: [Device] { monitor.devices.filter { $0.state == .online } }
 
@@ -253,9 +261,9 @@ private struct HomeScreen: View {
             .foregroundStyle(.tint)
             .padding(.bottom, 4)
         }
-        Text("Connect your phone")
+        Text(reconnecting ? LocalizedStringKey("Reconnecting…") : LocalizedStringKey("Connect your phone"))
           .font(.title3.weight(.semibold))
-        if regular {
+        if regular && !reconnecting {
           Text("Pair once over Wi-Fi. After that, it connects on its own.")
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -265,13 +273,36 @@ private struct HomeScreen: View {
       }
       Spacer().frame(height: regular ? 24 : 16)
       VStack(spacing: 12) {
-        if let lost = session.lostWirelessPhone, readyDevices.isEmpty {
-          LostPhoneCard(name: lost)
+        if reconnecting {
+          VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+              ProgressView().controlSize(.small)
+              if let name = session.lostWirelessPhone {
+                Text(verbatim: name).font(.headline)
+              } else {
+                Text("Waiting for your phone…").font(.headline)
+              }
+            }
+            Text("Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again.")
+              .font(.callout)
+            Text("If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration.")
+              .font(.caption).foregroundStyle(.secondary)
+            Button("Retry now") { pairing.retry() }
+              .primaryButtonStyle()
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(16)
+          .glassPanel()
+          Button("Pair with a QR code") { showQR = true }
+            .secondaryButtonStyle()
+        } else {
+          if !readyDevices.isEmpty { ReadyDevicesCard(devices: readyDevices) }
+          qrCard(regular: regular)
+          if showQR && readyDevices.isEmpty && !pairing.phase.isWorking {
+            Button("Back") { showQR = false; pairing.retry() }.secondaryButtonStyle()
+          }
         }
-        if !readyDevices.isEmpty {
-          ReadyDevicesCard(devices: readyDevices)
-        }
-        qrCard(regular: regular)
       }
       Spacer(minLength: 4)
     }
@@ -287,7 +318,7 @@ private struct HomeScreen: View {
         .accessibilityLabel(Text("Pairing QR code"))
       VStack(alignment: .leading, spacing: 10) {
         StepRow(number: 1, text: "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**.")
-        StepRow(number: 2, text: "Open **Settings › Developer options** and turn on **USB debugging**. Without it, some phones stop wireless debugging when the screen locks.")
+        StepRow(number: 2, text: "Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked.")
         StepRow(number: 3, text: "Turn on **Wireless debugging** there, and tap **Pair device with QR code**.")
         StepRow(number: 4, text: "Scan this code. Your phone and this Mac need to be on the same Wi-Fi.")
       }
@@ -329,30 +360,6 @@ private struct OtherWaysMenu: View {
     .menuStyle(.button)
     .secondaryButtonStyle()
     .fixedSize()
-  }
-}
-
-/// A phone mirrored over Wi-Fi dropped off and hasn't come back.
-private struct LostPhoneCard: View {
-  let name: String
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Label {
-        Text("Lost the connection to \(name)")
-          .font(.callout.weight(.semibold))
-      } icon: {
-        Image(systemName: "wifi.exclamationmark")
-          .foregroundStyle(.orange)
-      }
-      Text("Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again.")
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .glassPanel()
   }
 }
 

@@ -189,9 +189,16 @@
 "Ne plus me signaler les nouvelles versions",
 "Associé. Recherche du téléphone sur ce réseau…",
 "Votre téléphone n’accepte pas de connexion. Sur le téléphone, désactivez puis réactivez le débogage sans fil.",
-"Ouvrez **Paramètres › Options pour les développeurs** et activez **Débogage USB**. Sans cela, certains téléphones arrêtent le débogage sans fil quand l’écran se verrouille.",
+"Ouvrez **Paramètres › Options de développement**. Sur Galaxy, choisissez Charge uniquement dans **Configuration USB par défaut** pour éviter les coupures au verrouillage.",
 "Activez-y **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.",
 "En attente de votre téléphone… Si le débogage sans fil est activé mais que rien ne se connecte, désactivez-le puis réactivez-le.",
 "Connexion perdue avec %@",
-"Déverrouillez le téléphone. S’il ne se reconnecte pas dans quelques secondes, désactivez puis réactivez le débogage sans fil."
+"Déverrouillez le téléphone. S’il ne se reconnecte pas dans quelques secondes, désactivez puis réactivez le débogage sans fil.",
+"Reconnexion…",
+"Réessayer",
+"Associer par code QR",
+"Garder la connexion Wi-Fi au verrouillage du Galaxy ?",
+"Le mode USB par défaut sera Charge uniquement. Pour transférer des fichiers, choisissez Transfert de fichiers après avoir branché le câble. Si la connexion se coupe, désactivez puis réactivez le débogage sans fil.",
+"Utiliser Charge uniquement",
+"Si le Galaxy se déconnecte au verrouillage, choisissez Charge uniquement dans Options de développement › Configuration USB par défaut."
 ]

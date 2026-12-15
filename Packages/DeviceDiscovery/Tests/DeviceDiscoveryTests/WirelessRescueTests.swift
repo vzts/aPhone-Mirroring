@@ -157,3 +157,94 @@ final class WirelessRescueTests: XCTestCase {
     XCTAssertFalse(rescue.isRunning)
   }
 }
+
+extension WirelessRescueTests {
+  func testRememberPortOnlyForSamePhone() {
+    let known = KnownWirelessPhones(defaults: defaults)
+    known.record(host: "a", hardwareAddress: "old", port: 45001)
+    known.record(host: "a", hardwareAddress: nil)
+    XCTAssertEqual(known.phones.first?.port, 45001)
+    known.record(host: "a", hardwareAddress: "new")
+    XCTAssertNil(known.phones.first?.port)
+    known.record(host: "b", hardwareAddress: "new", port: 0)
+    XCTAssertEqual(known.phones, [.init(host: "b", hardwareAddress: "new")])
+  }
+
+  func testNewAddressFromTrustedAnnouncementWins() async {
+    let fake = Fake()
+    var env = fake.environment()
+    let current = WirelessEndpoint(id: "1", kind: .tlsConnect, serviceName: "mine", host: "new", port: 42001)
+    env.endpoints = { [
+      .init(id: "2", kind: .tlsPairing, serviceName: "mine", host: "new", port: 42003),
+      .init(id: "3", kind: .tlsConnect, serviceName: "other", host: "other", port: 42001), current
+    ] }
+    env.trusted = { $0 == current.serial }
+    env.direct = { host, port, serial in
+      XCTAssertEqual(host, current.host)
+      XCTAssertEqual(port, current.port)
+      XCTAssertEqual(serial, current.serial)
+      return current.address
+    }
+    let result = await WirelessRescue(environment: env).look(allowSearch: false)
+    XCTAssertEqual(result?.serial, current.address)
+    XCTAssertTrue(fake.tried.isEmpty)
+  }
+
+  func testCachedPortRequiresSameHardwareAndNoScan() async {
+    let fake = Fake()
+    fake.phones = fake.phones.map { .init(host: $0.host, hardwareAddress: $0.hardwareAddress, port: 42001) }
+    fake.seen["192.168.0.4"] = "different"
+    var env = fake.environment()
+    env.direct = { host, port, serial in
+      XCTAssertNil(serial)
+      return "\(host):\(port)"
+    }
+    let result = await WirelessRescue(environment: env).look(allowSearch: false)
+    XCTAssertEqual(result?.serial, "192.168.0.9:42001")
+    XCTAssertTrue(fake.tried.isEmpty)
+  }
+
+  func testStalePortFallsBackOnlyOnLaterAttempts() async {
+    let fake = Fake()
+    let host = "192.168.0.4"
+    fake.phones = [.init(host: host, hardwareAddress: fake.seen[host], port: 42001)]
+    fake.answers[host] = host + ":42003"
+    var env = fake.environment()
+    env.direct = { _, _, _ in throw URLError(.cannotConnectToHost) }
+    let rescue = WirelessRescue(environment: env)
+    let fast = await rescue.look(allowSearch: false)
+    XCTAssertNil(fast)
+    XCTAssertTrue(fake.tried.isEmpty)
+    let later = await rescue.look()
+    XCTAssertEqual(later?.serial, fake.answers[host])
+    XCTAssertEqual(fake.tried, [host])
+  }
+
+  func testStopWhenPhoneConnectsDuringAddressLookup() async {
+    let fake = Fake()
+    var env = fake.environment()
+    env.hardwareAddress = { host in fake.busy = true; return fake.seen[host] }
+    env.direct = { _, _, _ in XCTFail(); throw CancellationError() }
+    _ = await WirelessRescue(environment: env).look()
+    XCTAssertTrue(fake.tried.isEmpty)
+  }
+}
+
+extension WirelessRescueTests {
+  func testFirstAnnouncementAfterIPPairingRequiresHardwareMatch() async {
+    let fake = Fake()
+    let host = "192.168.0.4"
+    fake.announced = [host]
+    let service = WirelessEndpoint(id: "1", kind: .tlsConnect, serviceName: "new", host: host, port: 42001)
+    var env = fake.environment()
+    env.endpoints = { [service] }
+    env.direct = { _, _, serial in serial ?? "" }
+    let rescue = WirelessRescue(environment: env)
+    let first = await rescue.look(allowSearch: false)
+    XCTAssertEqual(first?.serial, service.serial)
+    fake.seen[host] = "different"
+    let wrong = await rescue.look(allowSearch: false)
+    XCTAssertNil(wrong)
+    XCTAssertTrue(fake.tried.isEmpty)
+  }
+}

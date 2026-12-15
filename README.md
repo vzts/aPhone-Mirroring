@@ -24,8 +24,8 @@ When a new version is out, the app says what changed and opens the download; tic
 
 Developer options appear after tapping **Build number** seven times in **Settings › About phone** (on Samsung, **About phone › Software information**).
 
-- **Wi-Fi:** on the phone, open **Settings › Developer options**, turn on **USB debugging** and **Wireless debugging**, tap **Pair device with QR code**, and scan the code in the app. The phone and the Mac need to be on the same Wi-Fi. Locking the screen stops wireless debugging on some phones (Galaxy). With USB debugging on, it comes back on its own within about 15 seconds; without it, it stays off until you turn Wireless debugging off and on again.
-  If the phone pairs but doesn't announce where to connect (Android 16 can fail to the first time Wireless debugging is turned on after the phone starts), the app finds the port itself.
+- **Wi-Fi:** Mac과 휴대폰을 같은 Wi-Fi에 연결하세요. 휴대폰에서 **설정 › 개발자 옵션 › 무선 디버깅**을 켜고 **QR 코드로 기기 페어링**을 눌러 앱의 QR 코드를 한 번 스캔하세요. USB 디버깅은 꺼 두셔도 됩니다.
+  갤럭시가 잠길 때 연결이 끊기면 **개발자 옵션 › 기본 USB 구성 › 폰 충전만**을 선택하세요. 앱에서도 변경할 수 있는 상태인지 확인한 뒤 한 번 물어봅니다. 케이블로 파일을 옮길 때는 연결 후 **파일 전송**을 선택하세요.
 - **USB:** turn on **USB debugging** in Developer options, plug the phone in, and tap **Allow**. If the phone never asks, use a data cable rather than a charge-only one, turn off **Auto Blocker** on Samsung (**Settings › Security and privacy**), tap **Revoke USB debugging authorizations** in Developer options and plug in again, or restart the phone and turn USB debugging off and on.
 
 If mirroring won't start, the alert includes the phone's own reason; please add it to a bug report.

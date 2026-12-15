@@ -133,6 +133,9 @@ private struct MenuDeviceCard: View {
         }
         if device.transport == .wifi {
           Divider()
+          if SessionCoordinator.shared.canConfigureGalaxyUSB(for: device) {
+            Button("Use Charge only") { SessionCoordinator.shared.configureGalaxyUSB(for: device) }
+          }
           Button("Disconnect") { Task { await SessionCoordinator.shared.disconnectWirelessDevice(for: device) } }
         }
       } label: {
