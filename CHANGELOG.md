@@ -4,17 +4,27 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 
 ## [v2.4.0] - 2026-12-15
 
-### 무선 재연결
-- 등록한 휴대폰의 연결이 끊기면 새로 알린 주소와 마지막 연결 주소를 확인해 다시 연결합니다. 맥이 잠자기에서 깨어나거나 네트워크가 바뀌면 다시 찾습니다.
-- 연결 창에 **지금 다시 시도** 버튼을 추가했습니다. 새 휴대폰을 등록할 때는 **QR 코드로 페어링**을 선택하세요.
-- 같은 휴대폰이 여러 경로로 연결돼도 미러링 창은 하나만 열립니다. 맥에서 ADB 서버가 종료되면 앱이 다시 시작합니다.
+### Fixed
+- **Paired phones reconnect faster over Wi-Fi.** The app checks the address
+  your phone announces and remembers the last working address and port. It
+  also looks again when your Mac wakes up or changes networks.
+- If the adb server stops, the app restarts it. If the same phone connects in
+  more than one way, the app opens just one Mirror window.
 
-### 갤럭시 화면 잠금
-- 무선 연결을 위해 USB 디버깅을 켜지 않아도 됩니다. 일부 갤럭시에서 화면을 잠글 때 연결이 끊기는 문제를 줄이기 위해 앱이 기본 USB 구성을 확인합니다.
-- 변경이 필요한 경우 동의를 받아 **폰 충전만**으로 바꿉니다. 이후 케이블로 파일을 옮기려면 연결 후 **파일 전송**을 선택하세요.
-
-### 내장 ADB
-- macOS 27.2에서 앱을 종료한 뒤 무선 연결이 막히는 문제를 수정한 [Android Platform Tools 37.0.4 Canary](https://developer.android.com/tools/releases/platform-tools)를 사용합니다. macOS가 로컬 네트워크 접근을 물으면 앱과 adb에 허용하세요.
+### Changed
+- The Connect window now shows when the app is trying to reconnect. Choose
+  **Retry now** to try again right away, or **Pair with a QR code** to add
+  another phone.
+- **USB debugging can stay off for Wi-Fi mirroring.** On some Galaxy phones,
+  locking the screen interrupts wireless debugging. If your USB settings could
+  cause this, the app asks before changing **Default USB configuration** to
+  **Charge only**. To transfer files later, plug in the cable and select
+  **File transfer**.
+- The app now bundles adb from [Android SDK Platform-Tools 37.0.4
+  Canary](https://developer.android.com/tools/releases/platform-tools). This
+  fixes a macOS 27.2 issue that could prevent reconnection after quitting the
+  app. If macOS asks, allow local network access for both aPhone Mirroring and
+  adb.
 
 ## [v2.3.0] - 2026-12-09
 
