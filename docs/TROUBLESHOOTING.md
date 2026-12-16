@@ -56,13 +56,28 @@ build with `-DMIgnoreConnectService YES`, optionally
 `-DMSimulatePairedHost <ip>` and `-mirror.autoOnConnect '<false/>'`, or
 `swift run wireless-smoke <ip>` in `Packages/ADBKit`.
 
-### 무선으로 등록한 휴대폰이 다시 연결되지 않을 때
+### A phone paired over Wi-Fi doesn't reconnect
 
-<img src="images/wireless-reconnect-ko.png" alt="무선 재연결 창의 지금 다시 시도와 QR 코드로 페어링 버튼" width="300">
+<img src="images/wireless-reconnect.png" alt="The Connect window while reconnecting, with the Retry now and Pair with a QR code buttons" width="300">
 
-- 처음 등록한 뒤에는 같은 Wi-Fi에서 무선 디버깅만 켜 두세요. 앱은 등록한 휴대폰이 알린 새 주소를 먼저 확인합니다. 새 주소가 보이지 않으면 이전 IP에 같은 기기가 있는지 MAC 주소를 대조한 뒤 마지막 연결 포트를 시도합니다. 연결 창의 **지금 다시 시도**를 누르면 다음 시도 시각까지 기다리지 않습니다.
-- 일부 갤럭시는 잠글 때 USB 파일 전송을 해제하면서 무선 디버깅도 멈춥니다. 잠금을 풀고 케이블을 뺀 뒤 **개발자 옵션 › 기본 USB 구성 › 폰 충전만**을 선택하세요. 앱의 변경 안내를 취소했다면 메뉴 막대에서 다시 열 수 있습니다. 이미 휴대폰이 연결을 받지 않는다면 무선 디버깅을 한 번 껐다 켜세요.
-- macOS 27.2에서 앱을 종료한 뒤 예전 ADB 서버가 남아 있으면 재실행해도 연결이 막힐 수 있습니다. 내장 ADB는 이 문제를 수정한 [Platform Tools 37.0.4 Canary](https://developer.android.com/tools/releases/platform-tools)입니다. macOS가 로컬 네트워크 접근을 물으면 앱과 adb에 허용하세요. 다른 도구가 사용 중인 ADB 서버는 앱이 강제로 종료하지 않습니다.
+- After the first pairing, only Wireless debugging needs to stay on, with the
+  phone on the same Wi-Fi. The app first checks the new address the paired
+  phone announces. If none shows up, it checks that the device at the phone's
+  previous IP has the same MAC address, then tries the port it last connected
+  on. **Retry now** in the Connect window tries again without waiting for the
+  next attempt.
+- Some Galaxy phones turn off USB file transfer when they lock, which stops
+  wireless debugging too. Unlock the phone, unplug the cable, and set
+  **Developer options › Default USB configuration** to **Charging phone only**.
+  If you cancelled the app's offer to change it, choose **Use Charge only**
+  from the phone's menu in the menu bar. If the phone already refuses
+  connections, turn Wireless debugging off and on once.
+- On macOS 27.2, an old adb server left running after quitting the app could
+  block the connection even after relaunching. The bundled adb is
+  [Platform Tools 37.0.4 Canary](https://developer.android.com/tools/releases/platform-tools),
+  which fixes this. If macOS asks for local network access, allow it for both
+  the app and adb. The app doesn't force-quit an adb server that another tool
+  is using.
 
 ## scrcpy server reports `NumberFormatException for input string: ...`
 
