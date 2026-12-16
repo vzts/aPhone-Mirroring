@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "不再提示新版本";
 "Paired. Looking for your phone on this network…" = "已配对。正在此网络上查找你的手机…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "手机不接受连接。请在手机上关闭再重新打开无线调试。";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "打开**设置 › 开发者选项**。在 Galaxy 上，将**默认 USB 配置**设为仅充电，以免锁屏时断开连接。";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "打开**设置 › 开发者选项**。在 Galaxy 上，将**默认 USB 配置**设为**仅给手机充电**，以免锁屏时断开连接。";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "在同一页面开启**无线调试**，然后点按**使用二维码配对设备**。";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "正在等待你的手机… 如果已开启无线调试但仍未连接，请关闭后再重新打开。";
 "Lost the connection to %@" = "与 %@ 的连接已断开";
@@ -197,6 +197,6 @@
 "Retry now" = "立即重试";
 "Pair with a QR code" = "使用二维码配对";
 "Keep Wi-Fi connected when this Galaxy locks?" = "在 Galaxy 锁屏时保持 Wi-Fi 连接？";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "默认 USB 配置将改为仅充电。用数据线传输文件时，请在连接后选择文件传输。如果现在断开连接，请关闭再重新开启无线调试。";
-"Use Charge only" = "设为仅充电";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "如果 Galaxy 锁屏时断开连接，请在开发者选项 › 默认 USB 配置中选择仅充电。";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "默认 USB 配置将改为“仅给手机充电”。用数据线传输文件时，请在连接后选择“传输文件/Android Auto”。如果现在断开连接，请关闭再重新开启无线调试。";
+"Use Charging phone only" = "设为仅给手机充电";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "如果 Galaxy 锁屏时断开连接，请在开发者选项 › 默认 USB 配置中选择“仅给手机充电”。";

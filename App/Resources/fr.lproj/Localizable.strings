@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "Ne plus me signaler les nouvelles versions";
 "Paired. Looking for your phone on this network…" = "Associé. Recherche du téléphone sur ce réseau…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Votre téléphone n’accepte pas de connexion. Sur le téléphone, désactivez puis réactivez le débogage sans fil.";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "Ouvrez **Paramètres › Options de développement**. Sur Galaxy, choisissez Charge uniquement dans **Configuration USB par défaut** pour éviter les coupures au verrouillage.";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "Ouvrez **Paramètres › Options de développement**. Sur Galaxy, choisissez **Rechargement du téléphone seulement** dans **Configuration USB par défaut** pour éviter les coupures au verrouillage.";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Activez-y **Débogage sans fil** et touchez **Associer l’appareil avec un code QR**.";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "En attente de votre téléphone… Si le débogage sans fil est activé mais que rien ne se connecte, désactivez-le puis réactivez-le.";
 "Lost the connection to %@" = "Connexion perdue avec %@";
@@ -197,6 +197,6 @@
 "Retry now" = "Réessayer";
 "Pair with a QR code" = "Associer par code QR";
 "Keep Wi-Fi connected when this Galaxy locks?" = "Garder la connexion Wi-Fi au verrouillage du Galaxy ?";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "Le mode USB par défaut sera Charge uniquement. Pour transférer des fichiers, choisissez Transfert de fichiers après avoir branché le câble. Si la connexion se coupe, désactivez puis réactivez le débogage sans fil.";
-"Use Charge only" = "Utiliser Charge uniquement";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "Si le Galaxy se déconnecte au verrouillage, choisissez Charge uniquement dans Options de développement › Configuration USB par défaut.";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "La configuration USB par défaut passera à « Rechargement du téléphone seulement ». Pour transférer des fichiers, choisissez « Transfert de fichiers / Android Auto » après avoir branché le câble. Si la connexion se coupe, désactivez puis réactivez le débogage sans fil.";
+"Use Charging phone only" = "Utiliser Rechargement du téléphone seulement";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "Si le Galaxy se déconnecte au verrouillage, choisissez « Rechargement du téléphone seulement » dans Options de développement › Configuration USB par défaut.";

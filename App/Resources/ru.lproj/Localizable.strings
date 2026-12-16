@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "Больше не сообщать о новых версиях";
 "Paired. Looking for your phone on this network…" = "Подключено. Поиск телефона в этой сети…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Телефон не принимает подключения. На телефоне выключите и снова включите отладку по Wi-Fi.";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "Откройте **Настройки › Для разработчиков**. На Galaxy выберите «Только зарядка» в разделе **Конфигурация USB по умолчанию**, чтобы связь не прерывалась при блокировке.";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "Откройте **Настройки › Для разработчиков**. На Galaxy выберите **Только зарядка телефона** в разделе **Конфигурация USB по умолчанию**, чтобы связь не прерывалась при блокировке.";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Там же включите **Отладку по Wi-Fi** и коснитесь **Подключить устройство с помощью QR-кода**.";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "Ожидание телефона… Если отладка по Wi-Fi включена, но подключения нет, выключите её и включите снова.";
 "Lost the connection to %@" = "Потеряно соединение с %@";
@@ -197,6 +197,6 @@
 "Retry now" = "Повторить";
 "Pair with a QR code" = "Связать по QR-коду";
 "Keep Wi-Fi connected when this Galaxy locks?" = "Сохранять подключение Wi-Fi при блокировке Galaxy?";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "Режим USB изменится на «Только зарядка». Для передачи файлов выберите «Передача файлов» после подключения кабеля. Если связь прервётся, выключите и снова включите беспроводную отладку.";
-"Use Charge only" = "Только зарядка";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "Если Galaxy отключается при блокировке, выберите «Только зарядка» в меню Для разработчиков › Конфигурация USB по умолчанию.";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "Конфигурация USB по умолчанию изменится на «Только зарядка телефона». Для передачи файлов выберите «Передача файлов/Android Auto» после подключения кабеля. Если связь прервётся, выключите и снова включите беспроводную отладку.";
+"Use Charging phone only" = "Только зарядка телефона";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "Если Galaxy отключается при блокировке, выберите «Только зарядка телефона» в меню Параметры разработчика › Конфигурация USB по умолчанию.";

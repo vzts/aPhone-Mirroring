@@ -18,8 +18,8 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 - **USB debugging can stay off for Wi-Fi mirroring.** On some Galaxy phones,
   locking the screen interrupts wireless debugging. If your USB settings could
   cause this, the app asks before changing **Default USB configuration** to
-  **Charge only**. To transfer files later, plug in the cable and select
-  **File transfer**.
+  **Charging phone only**. To transfer files later, plug in the cable and
+  select **Transferring files / Android Auto**.
 - The app now bundles adb from [Android SDK Platform-Tools 37.0.4
   Canary](https://developer.android.com/tools/releases/platform-tools). This
   fixes a macOS 27.2 issue that could prevent reconnection after quitting the

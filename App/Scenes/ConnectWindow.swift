@@ -285,7 +285,7 @@ private struct HomeScreen: View {
             }
             Text("Unlock the phone. If it doesn't reconnect in a few seconds, turn Wireless debugging off and on again.")
               .font(.callout)
-            Text("If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration.")
+            Text("If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration.")
               .font(.caption).foregroundStyle(.secondary)
             Button("Retry now") { pairing.retry() }
               .primaryButtonStyle()
@@ -318,7 +318,7 @@ private struct HomeScreen: View {
         .accessibilityLabel(Text("Pairing QR code"))
       VStack(alignment: .leading, spacing: 10) {
         StepRow(number: 1, text: "Turn on **Developer options** once: in **Settings › About phone**, tap **Build number** 7 times. On Samsung, Build number is in **About phone › Software information**.")
-        StepRow(number: 2, text: "Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked.")
+        StepRow(number: 2, text: "Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked.")
         StepRow(number: 3, text: "Turn on **Wireless debugging** there, and tap **Pair device with QR code**.")
         StepRow(number: 4, text: "Scan this code. Your phone and this Mac need to be on the same Wi-Fi.")
       }

@@ -69,9 +69,10 @@ build with `-DMIgnoreConnectService YES`, optionally
 - Some Galaxy phones turn off USB file transfer when they lock, which stops
   wireless debugging too. Unlock the phone, unplug the cable, and set
   **Developer options › Default USB configuration** to **Charging phone only**.
-  If you cancelled the app's offer to change it, choose **Use Charge only**
-  from the phone's menu in the menu bar. If the phone already refuses
-  connections, turn Wireless debugging off and on once.
+  If you cancelled the app's offer to change it, choose
+  **Use Charging phone only** (**Use Charge only** in 2.4.0) from the phone's
+  menu in the menu bar. If the phone already refuses connections, turn Wireless
+  debugging off and on once.
 - On macOS 27.2, an old adb server left running after quitting the app could
   block the connection even after relaunching. The bundled adb is
   [Platform Tools 37.0.4 Canary](https://developer.android.com/tools/releases/platform-tools),

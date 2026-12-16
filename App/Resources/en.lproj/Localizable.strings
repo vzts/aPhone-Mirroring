@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "Don't tell me about new versions";
 "Paired. Looking for your phone on this network…" = "Paired. Looking for your phone on this network…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again.";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked.";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked.";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "Turn on **Wireless debugging** there, and tap **Pair device with QR code**.";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again.";
 "Lost the connection to %@" = "Lost the connection to %@";
@@ -197,6 +197,6 @@
 "Retry now" = "Retry now";
 "Pair with a QR code" = "Pair with a QR code";
 "Keep Wi-Fi connected when this Galaxy locks?" = "Keep Wi-Fi connected when this Galaxy locks?";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once.";
-"Use Charge only" = "Use Charge only";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration.";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once.";
+"Use Charging phone only" = "Use Charging phone only";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration.";
