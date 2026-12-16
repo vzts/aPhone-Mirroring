@@ -2,6 +2,15 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [v2.4.1] - 2026-12-16
+
+### Fixed
+- **Galaxy setup steps now match the phone's menus.** The app's instructions
+  use the names a Galaxy shows: **Charging phone only** in
+  **Default USB configuration**, and **Transferring files / Android Auto**
+  for cable transfers. The button that changes this setting is now
+  **Use Charging phone only**.
+
 ## [v2.4.0] - 2026-12-15
 
 ### Fixed
