@@ -189,7 +189,7 @@
 "Nicht mehr über neue Versionen informieren",
 "Gekoppelt. Telefon wird in diesem Netzwerk gesucht …",
 "Dein Telefon nimmt keine Verbindungen an. Schalte auf dem Telefon kabelloses Debugging aus und wieder ein.",
-"Öffne **Einstellungen › Entwickleroptionen**. Wähle auf einem Galaxy unter **Standard-USB-Konfiguration** „Nur laden“, damit die Verbindung beim Sperren bestehen bleibt.",
+"Öffne **Einstellungen › Entwickleroptionen**. Wähle auf einem Galaxy unter **USB-Standardkonfiguration** die Option **Nur Telefon laden**, damit die Verbindung beim Sperren bestehen bleibt.",
 "Aktiviere dort **Kabelloses Debugging** und tippe auf **Gerät über QR-Code koppeln**.",
 "Warten auf dein Telefon … Wenn kabelloses Debugging an ist, aber keine Verbindung zustande kommt, schalte es aus und wieder ein.",
 "Verbindung zu %@ verloren",
@@ -198,7 +198,7 @@
 "Jetzt erneut versuchen",
 "Mit QR-Code koppeln",
 "WLAN-Verbindung auch bei gesperrtem Galaxy halten?",
-"USB wird auf „Nur laden“ gesetzt. Wähle für Dateien nach dem Anschließen des Kabels „Dateiübertragung“. Bricht die Verbindung jetzt ab, schalte WLAN-Debugging kurz aus und wieder ein.",
-"Nur laden",
-"Falls die Verbindung beim Sperren des Galaxy abbricht, wähle unter Entwickleroptionen › Standard-USB-Konfiguration „Nur laden“."
+"Die USB-Standardkonfiguration wird auf „Nur Telefon laden“ gesetzt. Wähle für Dateien nach dem Anschließen des Kabels „Übertragen von Dateien / Android Auto“. Bricht die Verbindung jetzt ab, schalte Debugging über WLAN kurz aus und wieder ein.",
+"Nur Telefon laden",
+"Falls die Verbindung beim Sperren des Galaxy abbricht, wähle unter Entwickleroptionen › USB-Standardkonfiguration „Nur Telefon laden“."
 ]

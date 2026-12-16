@@ -2,6 +2,15 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [v2.4.1] - 2026-12-16
+
+### Fixed
+- **Galaxy setup steps now match the phone's menus.** The app's instructions
+  use the names a Galaxy shows: **Charging phone only** in
+  **Default USB configuration**, and **Transferring files / Android Auto**
+  for cable transfers. The button that changes this setting is now
+  **Use Charging phone only**.
+
 ## [v2.4.0] - 2026-12-15
 
 ### Fixed
@@ -18,8 +27,8 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 - **USB debugging can stay off for Wi-Fi mirroring.** On some Galaxy phones,
   locking the screen interrupts wireless debugging. If your USB settings could
   cause this, the app asks before changing **Default USB configuration** to
-  **Charge only**. To transfer files later, plug in the cable and select
-  **File transfer**.
+  **Charging phone only**. To transfer files later, plug in the cable and
+  select **Transferring files / Android Auto**.
 - The app now bundles adb from [Android SDK Platform-Tools 37.0.4
   Canary](https://developer.android.com/tools/releases/platform-tools). This
   fixes a macOS 27.2 issue that could prevent reconnection after quitting the

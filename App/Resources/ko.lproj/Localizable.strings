@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "새 버전 알림 다시 보지 않기";
 "Paired. Looking for your phone on this network…" = "페어링됨. 이 네트워크에서 휴대폰을 찾는 중…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "휴대폰이 연결을 받지 않습니다. 휴대폰에서 무선 디버깅을 껐다가 다시 켜세요.";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "**설정 › 개발자 옵션**을 엽니다. 갤럭시는 잠금 시 연결이 끊기지 않도록 **기본 USB 구성**에서 ‘폰 충전만’을 선택하세요.";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "**설정 › 개발자 옵션**을 엽니다. 갤럭시는 잠금 시 연결이 끊기지 않도록 **기본 USB 구성**에서 **휴대전화 충전만**을 선택하세요.";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "같은 화면에서 **무선 디버깅**을 켜고 **QR 코드로 기기 페어링**을 탭합니다.";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "휴대폰을 기다리는 중… 무선 디버깅을 켰는데도 연결되지 않으면 껐다가 다시 켜세요.";
 "Lost the connection to %@" = "%@ 연결이 끊겼습니다";
@@ -197,6 +197,6 @@
 "Retry now" = "지금 다시 시도";
 "Pair with a QR code" = "QR 코드로 페어링";
 "Keep Wi-Fi connected when this Galaxy locks?" = "갤럭시 화면이 잠겨도 무선 연결을 유지할까요?";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "기본 USB 구성을 ‘폰 충전만’으로 바꿉니다. 케이블로 파일을 옮길 때는 연결 후 ‘파일 전송’을 선택하세요. 지금 연결이 끊기면 휴대폰에서 무선 디버깅을 한 번 껐다 켜세요.";
-"Use Charge only" = "폰 충전만 사용";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "갤럭시 화면이 잠길 때 연결이 끊기면 개발자 옵션 › 기본 USB 구성에서 ‘폰 충전만’을 선택하세요.";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "기본 USB 구성을 ‘휴대전화 충전만’으로 바꿉니다. 케이블로 파일을 옮길 때는 연결 후 ‘파일 전송/Android Auto’를 선택하세요. 지금 연결이 끊기면 휴대폰에서 무선 디버깅을 한 번 껐다 켜세요.";
+"Use Charging phone only" = "휴대전화 충전만 사용";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "갤럭시 화면이 잠길 때 연결이 끊기면 개발자 옵션 › 기본 USB 구성에서 ‘휴대전화 충전만’을 선택하세요.";

@@ -21,8 +21,8 @@ extension SessionCoordinator {
       }
       let alert = NSAlert()
       alert.messageText = String(localized: "Keep Wi-Fi connected when this Galaxy locks?")
-      alert.informativeText = device.displayName + "\n\n" + String(localized: "Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once.")
-      alert.addButton(withTitle: String(localized: "Use Charge only"))
+      alert.informativeText = device.displayName + "\n\n" + String(localized: "This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once.")
+      alert.addButton(withTitle: String(localized: "Use Charging phone only"))
       alert.addButton(withTitle: String(localized: "Cancel"))
       let choice = await alert.beginSheetModal(for: window)
       guard monitor?.phoneKey(device.id) == id else { return }
@@ -48,7 +48,7 @@ extension SessionCoordinator {
   private func showUSBHelp(_ window: NSWindow) {
     guard window.isVisible, window.attachedSheet == nil else { return }
     let alert = NSAlert()
-    alert.messageText = String(localized: "If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration.")
+    alert.messageText = String(localized: "If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration.")
     alert.beginSheetModal(for: window, completionHandler: nil)
   }
 }

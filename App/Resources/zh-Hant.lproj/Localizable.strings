@@ -188,7 +188,7 @@
 "Don't tell me about new versions" = "不再提示新版本";
 "Paired. Looking for your phone on this network…" = "已配對。正在此網路上尋找你的手機…";
 "Your phone isn't taking connections. On your phone, turn Wireless debugging off and on again." = "手機不接受連線。請在手機上關閉再重新開啟無線偵錯。";
-"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to Charge only to keep Wi-Fi connected when locked." = "開啟**設定 › 開發人員選項**。在 Galaxy 上，將**預設 USB 設定**設為僅充電，以免鎖定螢幕時中斷連線。";
+"Open **Settings › Developer options**. On Galaxy phones, set **Default USB configuration** to **Charging phone only** to keep Wi-Fi connected when locked." = "開啟**設定 › 開發人員選項**。在 Galaxy 上，將**預設 USB 設定**設為**僅充電**，以免鎖定螢幕時中斷連線。";
 "Turn on **Wireless debugging** there, and tap **Pair device with QR code**." = "在同一個畫面開啟**無線偵錯**，然後點按**使用 QR 圖碼配對裝置**。";
 "Waiting for your phone… If Wireless debugging is on but it doesn't connect, turn it off and on again." = "正在等待你的手機… 如果已開啟無線偵錯但仍未連線，請關閉後再重新開啟。";
 "Lost the connection to %@" = "與 %@ 的連線已中斷";
@@ -197,6 +197,6 @@
 "Retry now" = "立即重試";
 "Pair with a QR code" = "使用 QR 碼配對";
 "Keep Wi-Fi connected when this Galaxy locks?" = "在 Galaxy 鎖定螢幕時保持 Wi-Fi 連線？";
-"Set the USB default to Charge only. For cable transfers, select File transfer when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "預設 USB 設定將改為僅充電。使用傳輸線傳送檔案時，請在連接後選擇檔案傳輸。如果現在中斷連線，請關閉再重新開啟無線偵錯。";
-"Use Charge only" = "設為僅充電";
-"If your Galaxy disconnects when locked, select Charge only in Developer options › Default USB configuration." = "如果 Galaxy 鎖定螢幕時中斷連線，請在開發人員選項 › 預設 USB 設定中選擇僅充電。";
+"This changes Default USB configuration to Charging phone only. For cable transfers, select Transferring files / Android Auto when you plug in. If the connection drops now, turn Wireless debugging off and on once." = "預設 USB 設定將改為「僅充電」。使用傳輸線傳送檔案時，請在連接後選擇「傳輸檔案 / Android Auto」。如果現在中斷連線，請關閉再重新開啟無線偵錯。";
+"Use Charging phone only" = "設為僅充電";
+"If your Galaxy disconnects when locked, select Charging phone only in Developer options › Default USB configuration." = "如果 Galaxy 鎖定螢幕時中斷連線，請在開發人員選項 › 預設 USB 設定中選擇「僅充電」。";
