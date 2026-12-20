@@ -16,7 +16,7 @@ index d642aed..b8208bb 100644
 
 +    public boolean getPhoneCursor() {
 +        return phoneCursor && control && video && videoSource == VideoSource.DISPLAY && newDisplay == null
-+                && displayId >= 0 && android.os.Build.VERSION.SDK_INT >= AndroidVersions.API_30_ANDROID_11;
++                && displayId >= 0 && android.os.Build.VERSION.SDK_INT >= AndroidVersions.API_33_ANDROID_13;
 +    }
 +
      public boolean getAdaptiveVideo() {

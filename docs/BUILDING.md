@@ -133,6 +133,35 @@ APM_LIVE_DEVICE="$serial" APM_SCRCPY_JAR="$PWD/App/Resources/scrcpy-server.jar" 
 APM_LIVE_AUDIO=1 swift test --package-path Packages/MirrorEngine --filter AudioOutputLiveTests
 ```
 
+## Checking the physical cursor
+
+Use an unlocked test phone and a disposable test view that counts touch
+events. Select the serial explicitly. Start with an empty counter and
+record a device timestamp before moving the pointer into the mirror.
+
+```sh
+adb=App/Resources/adb
+"$adb" devices -l
+start=$("$adb" -s "$serial" shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
+```
+
+Check USB and Wi-Fi, including a downscaled stream. Perform taps and
+drags in the test view. While the cursor is visible, inspect its window
+and tap inside the painted part of the cursor on the test phone. Confirm
+each gesture reaches the view once, with matching down and up events
+and no cancellations. A screenshot alone cannot verify touch delivery.
+
+```sh
+"$adb" -s "$serial" shell 'dumpsys input | grep "aPhone Mirroring Cursor"'
+"$adb" -s "$serial" shell "logcat -d -T '$start' InputDispatcher:W '*:S' | grep 'aPhone Mirroring Cursor'"
+```
+
+Expect a single layer with `NO_INPUT_CHANNEL`, `NOT_FOCUSABLE`,
+`NOT_TOUCHABLE`, `USE_OPACITY` and an empty touchable region. There must
+be no secondary `[BBQ]` cursor layer and no untrusted touch drops. Verify
+the layer hides on exit and disappears on disconnect. Leave device touch
+protections and overlay permissions unchanged.
+
 ## Frame timing
 
 Quit the running app. Start the log stream in one terminal and launch a

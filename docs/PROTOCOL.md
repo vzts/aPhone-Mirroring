@@ -178,6 +178,13 @@ worker draws on the physical display without injecting input. During normal
 movement it reads the coordinates already in touch and scroll messages.
 The worker hides the layer on inactivity and releases it on disconnect.
 
+On Android 13+ the phone attaches one immutable hardware buffer directly
+to a surface. The surface is positioned beside the contact, has no input
+channel and cannot take touches or focus. It uses Android’s opacity check
+with an alpha below the configured limit. There is no additional canvas
+surface over the target. If the required window metadata or drawing
+permission is unavailable the phone leaves the cursor hidden.
+
 Single-finger input uses pointer ID `-4` and carries the low 32 bits of event
 time in milliseconds in the action button. The Android patch accumulates
 differences, clamps to the last 150 ms of Android uptime and resets on a new

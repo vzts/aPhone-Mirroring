@@ -63,9 +63,16 @@ Switch the setting off to use the standard Mac pointer and hide the
 phone cursor.
 
 The phone cursor uses the bundled mirroring server on compatible Android
-11+ devices. It needs no companion app or additional permission. If a
-device cannot provide the drawing surface, the Mac keeps its local pointer.
-Desktop Mode targets a separate display and leaves the phone screen alone.
+13+ devices. It needs no companion app or additional permission. The Mac
+keeps its local pointer on older devices and on phones where the server
+cannot create a non-touchable, translucent cursor. Desktop Mode targets
+a separate display and leaves the phone screen alone.
+
+If Android names `[BBQ] aPhone Mirroring Cursor` in a touch warning,
+update the Mac app to 3.1.2 or later and reconnect. Until then, turn off
+**Use custom cursor**. Leave Android’s touch protection enabled. Some
+apps restrict input whenever another layer is visible. Hide the pointer
+before using a protected screen directly on the phone.
 
 ## Scrolling and dragging
 
