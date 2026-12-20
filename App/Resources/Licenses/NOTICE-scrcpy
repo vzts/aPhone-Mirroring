@@ -1,0 +1,6 @@
+aPhone Mirroring includes a modified build of scrcpy 5.0.1 from Genymobile.
+https://github.com/Genymobile/scrcpy/tree/v5.0.1
+
+aPhone Mirroring modifies Controller.java to preserve the timing of single-finger
+touch events across transport delays. The change is in Helpers/TimedTouch/controller.patch.
+The Apache License, Version 2.0, is included in LICENSE-scrcpy.

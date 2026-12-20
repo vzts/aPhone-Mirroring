@@ -1,0 +1,184 @@
+# XcodeGen spec — generate aPhoneMirroring.xcodeproj.
+# Install: brew install xcodegen
+# Generate:  xcodegen generate
+# Reference: https://github.com/yonaskolb/XcodeGen
+
+name: aPhoneMirroring
+options:
+  bundleIdPrefix: io.github.vzts.aphonemirroring
+  deploymentTarget:
+    macOS: "15.0"
+  developmentLanguage: en
+  groupSortPosition: top
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "18"
+    OBJECT_VERSION: Xcode
+    ENABLE_HARDENED_RUNTIME: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: ""             # fill in for release builds
+    CODE_SIGN_STYLE: Automatic
+    KNOWN_REGIONS:
+      - en
+      - ko
+      - ja
+      - zh-Hans
+      - zh-Hant
+      - es
+      - fr
+      - de
+      - pt-BR
+      - ru
+      - it
+  configs:
+    Release:
+      # Strip debug paths from the app and extension before signing.
+      DEPLOYMENT_POSTPROCESSING: YES
+      DEPLOYMENT_LOCATION: NO
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: debugging
+
+packages:
+  ADBKit:          { path: Packages/ADBKit }
+  ScrcpyClient:    { path: Packages/ScrcpyClient }
+  MirrorEngine:    { path: Packages/MirrorEngine }
+  FusionEngine:    { path: Packages/FusionEngine }
+  DeviceDiscovery: { path: Packages/DeviceDiscovery }
+  SharedModels:    { path: Packages/SharedModels }
+
+targets:
+  aPhoneMirroring:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          # The stable scrcpy-server.jar symlink already bundles this file.
+          - "Resources/scrcpy-server-v*.jar"
+          - "Resources/Licenses"
+          - "Resources/.adb.sha"
+          - "Resources/platform-tools"
+      - path: App/Resources/Licenses
+        type: folder
+        buildPhase: resources
+      - path: Agent/aphone-mirroring
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: "aPhone Mirroring"
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.vzts.aphonemirroring
+    postBuildScripts:
+      - name: "Bundle adb"
+        script: |
+          set -eu
+          install -m 0755 "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+        inputFiles:
+          - $(SRCROOT)/App/Resources/adb
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/adb
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: "aPhone Mirroring"
+        CFBundleName: "aPhone Mirroring"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHighResolutionCapable: true
+        NSLocalNetworkUsageDescription: "aPhone Mirroring uses the local network to discover Android devices in Wireless ADB mode and to pair with them over a TLS link."
+        NSBonjourServices:
+          - _adb._tcp
+          - _adb-tls-connect._tcp
+          - _adb-tls-pairing._tcp
+    entitlements:
+      path: App/aPhoneMirroring.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.security.device.usb: true
+        com.apple.security.application-groups:
+          - group.io.github.vzts.aphonemirroring.shared
+        com.apple.security.files.user-selected.read-write: true
+    dependencies:
+      - package: SharedModels
+      - package: ADBKit
+      - package: ScrcpyClient
+      - package: MirrorEngine
+      - package: FusionEngine
+      - package: DeviceDiscovery
+      - target: FileProviderExt
+        embed: true
+        copy:
+          destination: plugins
+
+  FileProviderExt:
+    type: app-extension
+    platform: macOS
+    sources: [Extensions/FileProviderExt]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.vzts.aphonemirroring.FileProvider
+    info:
+      path: Extensions/FileProviderExt/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+    entitlements:
+      path: Extensions/FileProviderExt/FileProviderExt.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - group.io.github.vzts.aphonemirroring.shared
+    dependencies:
+      - package: ADBKit
+      - package: SharedModels
+
+  # Hostless tests use a private loopback server. Launching the app here
+  # would start discovery and touch the user's devices and preferences.
+  IntegrationTests:
+    type: bundle.unit-test
+    platform: macOS
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+    sources:
+      - Tests
+      - Packages/ADBKit/Tests/ADBKitTests/FakeService.swift
+      - App/AppInfo.swift
+      - App/Scenes/UpdateWindow.swift
+      - App/ViewModels/PairingInput.swift
+      - App/ViewModels/PhoneNetworkProbe.swift
+      - App/ViewModels/StreamRecovery.swift
+      - App/ViewModels/WindowCapture.swift
+      - App/ViewModels/UpdateChecker.swift
+      - App/Scenes/MirrorDrop.swift
+      - App/Scenes/MirrorKeyMap.swift
+      - App/Scenes/MirrorEventView.swift
+      - App/ViewModels/ClipboardBridge.swift
+      - App/ViewModels/FilesViewModel.swift
+      - App/ViewModels/FinderDomainCoordinator.swift
+      - App/ViewModels/UHIDKeyboard.swift
+      - Extensions/FileProviderExt/ProviderRequests.swift
+    dependencies:
+      - package: DeviceDiscovery
+      - package: ADBKit
+      - package: MirrorEngine
+      - package: FusionEngine
+      - package: ScrcpyClient
+      - package: SharedModels
+
+schemes:
+  IntegrationTests:
+    build:
+      targets:
+        IntegrationTests: [test]
+    test:
+      targets: [IntegrationTests]
