@@ -160,6 +160,8 @@ targets:
       - App/ViewModels/WindowCapture.swift
       - App/ViewModels/UpdateChecker.swift
       - App/Scenes/MirrorDrop.swift
+      - App/Scenes/MirrorCursor.swift
+      - App/Scenes/AgentGesture.swift
       - App/Scenes/MirrorKeyMap.swift
       - App/Scenes/MirrorEventView.swift
       - App/ViewModels/ClipboardBridge.swift

@@ -269,6 +269,11 @@ final class SessionCoordinator: ObservableObject {
     mirrorWindows.values.forEach { $0.applyPhoneScreenOff(on) }
   }
 
+  func customCursorChanged(_ on: Bool) {
+    mirrorWindows.values.forEach { $0.eventView.useCustomCursor = on }
+    fusionWindows.values.forEach { $0.eventView.useCustomCursor = on }
+  }
+
   func clipboardSyncChanged(_ on: Bool) {
     mirrorWindows.values.forEach { $0.applyClipboardSync(on) }
     fusionWindows.values.forEach { $0.applyClipboardSync(on) }
@@ -398,6 +403,7 @@ final class SessionCoordinator: ObservableObject {
     c.eventView.keyboardLanguage = keyboardLanguage(for: device.id)
     mirrorWindows[device.id] = c
     let serial = device.id
+    c.eventView.observeAgentGestures(serial: serial) { [weak self] in self?.activePanel[serial] }
     let id = phoneKey(serial)
     c.eventView.onMacInteraction = { [weak self, weak c] click in
       guard let self, let c, !self.shuttingDown, self.mirrorWindows[serial] === c else { return nil }

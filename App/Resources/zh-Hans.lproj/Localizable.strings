@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "无法让此手机保持唤醒状态。镜像时屏幕可能会熄灭。";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "已配对，但手机不接受连接。请关闭无线调试后重新打开，无需再次配对。";
 "Show on-screen keyboard" = "显示屏幕键盘";
+"Use custom cursor" = "使用自定义光标";
 "Switch Phone Input Language" = "切换手机输入语言";
 "Couldn’t change the on-screen keyboard setting on this phone." = "无法更改此手机的屏幕键盘设置。";
 "Volume Up" = "调高音量";

@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "Das Telefon konnte nicht wach gehalten werden. Der Bildschirm kann sich beim Spiegeln ausschalten.";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "Gekoppelt, aber dein Smartphone nimmt keine Verbindung an. Schalte das WLAN-Debugging aus und wieder ein. Eine erneute Kopplung ist nicht nötig.";
 "Show on-screen keyboard" = "Bildschirmtastatur anzeigen";
+"Use custom cursor" = "Eigenen Mauszeiger verwenden";
 "Switch Phone Input Language" = "Eingabesprache des Smartphones wechseln";
 "Couldn’t change the on-screen keyboard setting on this phone." = "Die Einstellung für die Bildschirmtastatur auf diesem Smartphone konnte nicht geändert werden.";
 "Volume Up" = "Lauter";

@@ -129,6 +129,7 @@ private struct LanguageSection: View {
 // MARK: Mirroring
 
 private struct MirrorSettings: View {
+  @AppStorage("mirror.useCustomCursor") private var useCustomCursor = true
   @AppStorage("mirror.showSoftwareKeyboard") private var showSoftwareKeyboard = false
   @AppStorage("mirror.codec") private var codec = "h265"
   @AppStorage("mirror.bitrate") private var bitrate = ScrcpyOptions.defaultMbps
@@ -180,6 +181,7 @@ private struct MirrorSettings: View {
           get: { showSoftwareKeyboard },
           set: { SessionCoordinator.shared.setSoftwareKeyboardVisible($0) }
         ))
+        Toggle("Use custom cursor", isOn: $useCustomCursor)
       }
 
       Section {
@@ -197,6 +199,7 @@ private struct MirrorSettings: View {
     .onChange(of: maxFps) { SessionCoordinator.shared.mirrorLaunchSettingsChanged() }
     .onChange(of: bitrate) { SessionCoordinator.shared.mirrorLaunchSettingsChanged() }
     .onChange(of: audioOutput) { SessionCoordinator.shared.mirrorLaunchSettingsChanged() }
+    .onChange(of: useCustomCursor) { _, on in SessionCoordinator.shared.customCursorChanged(on) }
     .onChange(of: clipboardSync) { _, on in SessionCoordinator.shared.clipboardSyncChanged(on) }
   }
 }

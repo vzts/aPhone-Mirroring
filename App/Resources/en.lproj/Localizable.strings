@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "Couldn’t keep this phone awake. The screen may turn off while mirroring.";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again.";
 "Show on-screen keyboard" = "Show on-screen keyboard";
+"Use custom cursor" = "Use custom cursor";
 "Switch Phone Input Language" = "Switch Phone Input Language";
 "Couldn’t change the on-screen keyboard setting on this phone." = "Couldn’t change the on-screen keyboard setting on this phone.";
 "Volume Up" = "Volume Up";

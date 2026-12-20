@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "このスマートフォンのスリープを防止できませんでした。ミラーリング中に画面が消える場合があります。";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "ペア設定は完了しましたが、スマートフォンが接続を受け付けていません。ワイヤレス デバッグを一度オフにしてからオンにしてください。再度ペア設定する必要はありません。";
 "Show on-screen keyboard" = "画面キーボードを表示";
+"Use custom cursor" = "カスタムカーソルを使用";
 "Switch Phone Input Language" = "スマートフォンの入力言語を切り替える";
 "Couldn’t change the on-screen keyboard setting on this phone." = "このスマートフォンの画面キーボードの設定を変更できませんでした。";
 "Volume Up" = "音量を上げる";

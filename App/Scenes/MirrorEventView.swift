@@ -51,6 +51,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   /// A keyboard belongs to exactly one control socket. Never create it on a
   /// stale channel if the window closes or reconnects during the startup delay.
   func bindControl(_ writer: ControlSocketWriter?) {
+    clearMirrorCursor()
     discardInjectedText()
     cancelInput()
     keyboardTask?.cancel()
@@ -81,6 +82,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     }
     didSet {
       guard oldValue != deviceDimensions else { return }
+      clearMirrorCursor()
       pointer = MirrorPointerInput(size: deviceDimensions, desktop: desktop)
     }
   }
@@ -280,6 +282,75 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   /// Desktop: where the secondary button went down, while it's held.
   private var rightClickPoint: CGPoint?
   private var trackingArea: NSTrackingArea?
+  private lazy var mirrorCursor = MirrorCursor()
+  var useCustomCursor = UserDefaults.standard.object(forKey: "mirror.useCustomCursor") as? Bool ?? true {
+    didSet { if !useCustomCursor { clearMirrorCursor() } }
+  }
+  // Let AppKit restore the system pointer outside this view. Never hide
+  // the cursor globally or leave a transparent cursor over a lost stream.
+  private static let transparentCursor = NSCursor(
+    image: NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true },
+    hotSpot: .zero)
+
+  override func resetCursorRects() {
+    super.resetCursorRects()
+    if mirrorCursor.isFollowing {
+      addCursorRect(visibleRect, cursor: Self.transparentCursor)
+    }
+  }
+
+  private func clearMirrorCursor() {
+    let following = mirrorCursor.isFollowing
+    mirrorCursor.hide()
+    if following { window?.invalidateCursorRects(for: self) }
+  }
+
+  private func followPointer(_ event: NSEvent, at point: CGPoint) {
+    guard useCustomCursor, controlSink != nil, let layer, let window else { return }
+    // AppKit can deliver scroll events to an inactive window or keep
+    // delivering momentum at the old location after the pointer has left.
+    // Keep routing those deltas to Android without moving the Mac cursor.
+    if event.type == .scrollWheel, !window.isKeyWindow || !event.momentumPhase.isEmpty { return }
+    if event.type == .magnify, !window.isKeyWindow { return }
+    guard bounds.contains(point) else {
+      if mirrorCursor.isFollowing { clearMirrorCursor() }
+      return
+    }
+    let wasFollowing = mirrorCursor.isFollowing
+    let press = event.type == .leftMouseDown || event.type == .rightMouseDown ||
+      ((event.type == .magnify || event.type == .scrollWheel) && event.phase.contains(.began))
+    let drag = event.type == .leftMouseDragged || event.type == .rightMouseDragged
+    mirrorCursor.follow(on: layer, at: point, press: press, drag: drag)
+    if !wasFollowing && mirrorCursor.isFollowing { window.invalidateCursorRects(for: self) }
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    followPointer(event, at: convert(event.locationInWindow, from: nil))
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    if mirrorCursor.isFollowing { clearMirrorCursor() }
+  }
+
+  private var agentGestures: AgentGestureObserver?
+
+  /// ADB bypasses AppKit. Only the main phone window subscribes to hints
+  /// from the skill. Look up the current panel at delivery, including folds.
+  func observeAgentGestures(serial: String, panel: @escaping () -> MirrorPanel?) {
+    guard !desktop else { return }
+    agentGestures = AgentGestureObserver(serial: serial) { [weak self] geometry in
+      guard let self, useCustomCursor, controlSink != nil, window != nil, let layer,
+            let gesture = AgentGesture(geometry: geometry, panel: panel(),
+                                       stream: deviceDimensions, bounds: bounds) else { return }
+      if mirrorCursor.isFollowing { clearMirrorCursor() }
+      mirrorCursor.show(on: layer, at: gesture.start, to: gesture.end, duration: gesture.duration)
+    }
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    if frame.size != newSize { clearMirrorCursor() }
+    super.setFrameSize(newSize)
+  }
 
   init(layer hostedLayer: CALayer, desktop: Bool = false) {
     self.desktop = desktop
@@ -296,7 +367,8 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     if let trackingArea { removeTrackingArea(trackingArea) }
-    let area = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect],
+    let area = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited,
+                                                   .enabledDuringMouseDrag, .inVisibleRect],
                               owner: self, userInfo: nil)
     trackingArea = area
     addTrackingArea(area)
@@ -304,6 +376,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
 
   override func viewWillMove(toWindow newWindow: NSWindow?) {
     if let window {
+      clearMirrorCursor()
       DistributedNotificationCenter.default().removeObserver(self, name: Self.sourceChanged, object: nil)
       NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
       cancelInput()
@@ -314,6 +387,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     guard let window else { return }
+    window.acceptsMouseMovedEvents = true
     window.makeFirstResponder(self)
     DistributedNotificationCenter.default().addObserver(self, selector: #selector(inputSourceChanged(_:)),
                                                          name: Self.sourceChanged, object: nil)
@@ -321,7 +395,10 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
                                            name: NSWindow.didResignKeyNotification, object: window)
   }
 
-  @objc private func windowResignedKey(_ notification: Notification) { cancelInput() }
+  @objc private func windowResignedKey(_ notification: Notification) {
+    clearMirrorCursor()
+    cancelInput()
+  }
 
   func cancelInput() {
     finishComposition()
@@ -408,11 +485,13 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
       controlSink?(secondaryButton(.down, at: point))
       return
     }
+    followPointer(event, at: convert(event.locationInWindow, from: nil))
     rightPressed = true
     controlSink?(.backOrScreenOn(action: .down))
   }
 
   override func rightMouseDragged(with event: NSEvent) {
+    if rightPressed { followPointer(event, at: convert(event.locationInWindow, from: nil)) }
     guard desktop, rightClickPoint != nil, let point = devicePoint(for: event) else { return }
     rightClickPoint = point
     controlSink?(secondaryButton(.move, at: point))
@@ -474,6 +553,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     guard size.width >= 1, size.height >= 1, size.width <= CGFloat(UInt16.max), size.height <= CGFloat(UInt16.max),
           bounds.width > 0, bounds.height > 0 else { return nil }
     let p = convert(event.locationInWindow, from: nil)
+    followPointer(event, at: p)
     return CGPoint(
       x: max(0, min(size.width - 1, floor((p.x - bounds.minX) * size.width / bounds.width))),
       y: max(0, min(size.height - 1, floor((bounds.maxY - p.y) * size.height / bounds.height)))

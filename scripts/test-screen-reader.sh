@@ -31,3 +31,17 @@ export SERVICE='MyAppPilot=app.vzts.myapp.pilot.01234567-0123-0123-0123-01234567
 [[ "$(bash "$reader" selected)" = json ]]
 if result=$(DENY=1 bash "$reader" selected); then exit 1; fi
 [[ "$result" = protected_window ]]
+
+# A matched click shows the node center but must still be sent by selector.
+gesture="$tmp/aphone-mirroring/gesture.sh"
+cp "$here/../Agent/aphone-mirroring/gesture.sh" "$gesture"
+cat > "$helper" <<'PY'
+import sys
+assert sys.argv[1:] == ['-s', 'selected', '--on', 'window', '--wait', '다음 화면', 'click', '내 계정']
+print('protected_window')
+sys.exit(1)
+PY
+if result=$(bash "$gesture" selected --myapp "$helper" window --wait '다음 화면' click 40 60 '내 계정'); then exit 1; fi
+[[ "$result" = protected_window ]]
+# ADB shell input must receive only numeric coordinates.
+if bash "$gesture" selected tap '1;echo' 2 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi

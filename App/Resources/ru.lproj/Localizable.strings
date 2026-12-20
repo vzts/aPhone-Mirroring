@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "Не удалось отключить спящий режим телефона. Во время трансляции экран может погаснуть.";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "Сопряжение выполнено, но телефон не принимает подключения. Выключите и снова включите беспроводную отладку. Повторное сопряжение не требуется.";
 "Show on-screen keyboard" = "Показывать экранную клавиатуру";
+"Use custom cursor" = "Использовать особый курсор";
 "Switch Phone Input Language" = "Сменить язык ввода на телефоне";
 "Couldn’t change the on-screen keyboard setting on this phone." = "Не удалось изменить настройку экранной клавиатуры на этом телефоне.";
 "Volume Up" = "Громче";

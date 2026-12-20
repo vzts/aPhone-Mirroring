@@ -4,6 +4,9 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 
 ## [Unreleased]
 
+### Added
+- A mint cursor follows your mouse or trackpad in the mirror and Desktop Mode, with a ripple on clicks and a short trail on drags. Toggle it in **Settings › Mirroring › Use custom cursor**.
+
 ### Changed
 - Default to 4 Mbps and 60 fps at native resolution.
 - Adjust wireless video between two and four ADB streams as frame timing changes. Reduce display buffering while scrolling or dragging.

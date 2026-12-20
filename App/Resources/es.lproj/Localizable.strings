@@ -219,6 +219,7 @@
 "Couldn’t keep this phone awake. The screen may turn off while mirroring." = "No se ha podido mantener activo el teléfono. La pantalla podría apagarse durante la duplicación.";
 "Paired, but your phone isn't accepting connections. Turn Wireless debugging off and back on. You don’t need to pair again." = "El teléfono se ha vinculado, pero no acepta conexiones. Desactiva y vuelve a activar la depuración inalámbrica. No hace falta volver a vincularlo.";
 "Show on-screen keyboard" = "Mostrar teclado en pantalla";
+"Use custom cursor" = "Usar cursor personalizado";
 "Switch Phone Input Language" = "Cambiar el idioma de entrada del teléfono";
 "Couldn’t change the on-screen keyboard setting on this phone." = "No se pudo cambiar el ajuste del teclado en pantalla de este teléfono.";
 "Volume Up" = "Subir volumen";

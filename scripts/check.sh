@@ -70,6 +70,7 @@ verify_bundle() {
   done
   cmp Agent/aphone-mirroring/SKILL.md "$resources/aphone-mirroring/SKILL.md" || return 1
   cmp Agent/aphone-mirroring/read-screen.sh "$resources/aphone-mirroring/read-screen.sh" || return 1
+  cmp Agent/aphone-mirroring/gesture.sh "$resources/aphone-mirroring/gesture.sh" || return 1
   test -d "$app/Contents/PlugIns/FileProviderExt.appex"
 }
 
