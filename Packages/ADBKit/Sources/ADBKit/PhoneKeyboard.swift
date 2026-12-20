@@ -13,6 +13,7 @@ public final class PhoneKeyboard {
   private var activePhoneIDs: [String: String] = [:]
   private var verifiedHidden = Set<String>()
   private var sessions: [String: MacInputSession] = [:]
+  private var lastClick: [String: ContinuousClock.Instant] = [:]
   public var onInputChanged: ((String, MacInputSession?) -> Void)?
   /// The phone behind a serial. A wireless serial changes with every
   /// connection, so a value saved under it would be lost after a drop and the
@@ -54,6 +55,7 @@ public final class PhoneKeyboard {
   /// An explicit preference or close supersedes any temporary phone override.
   @discardableResult
   public func setVisible(_ visible: Bool?, serial: String) -> Task<Bool, Never> {
+    lastClick[serial] = nil
     if case .waitingForTouch(let task) = automatic.removeValue(forKey: serial) { task.cancel() }
     if visible == false {
       let task = Task { [weak self, adb] in
@@ -72,15 +74,29 @@ public final class PhoneKeyboard {
     enqueue(true, serial: serial, onTouch: true)
   }
 
-  public func macInteraction(serial: String) {
-    guard case .phone = automatic[serial] else { return }
-    setVisible(false, serial: serial)
+  /// The first click after a pause may precede the old IME's socket EOF.
+  /// A nil automatic state means explicit Show or a closed mirror.
+  @discardableResult
+  public func macInteraction(serial: String, click: Bool = false) -> Task<Bool, Never>? {
+    switch automatic[serial] {
+    case nil: return nil
+    case .phone: return setVisible(false, serial: serial)
+    case .waitingForTouch:
+      if let change = pending[serial] { return change.task }
+      if !verifiedHidden.contains(serial) { return enqueue(false, serial: serial) }
+      guard click, sessions[serial] != nil else { return nil }
+      let now = ContinuousClock.now
+      let previous = lastClick.updateValue(now, forKey: serial)
+      if let previous, now - previous < .seconds(1) { return nil }
+      return enqueue(false, serial: serial, checkInput: true)
+    }
   }
 
   /// Serialize reads and writes per device, including restoration on close.
   /// Enqueue synchronously so a subsequent toggle or quit cannot overtake us.
   @discardableResult
-  private func enqueue(_ visible: Bool?, serial: String, onTouch: Bool = false) -> Task<Bool, Never> {
+  private func enqueue(_ visible: Bool?, serial: String, onTouch: Bool = false,
+                       checkInput: Bool = false) -> Task<Bool, Never> {
     // The monitor may have removed the serial by the time a queued close
     // runs. Keep the identity captured while this mirror was connected.
     if activePhoneIDs[serial] == nil, let id = phoneID?(serial), !id.isEmpty {
@@ -101,17 +117,25 @@ public final class PhoneKeyboard {
         verifiedHidden.remove(serial)
         return false
       }
-      if visible == false {
-        if pending[serial]?.id == id { await startInput(serial: serial) }
-      } else {
+      if checkInput, sessions[serial] != nil {
+        // Android may keep the old service alive after selecting another IME.
+        // Never tear down a working session on a failed or malformed read.
+        guard let current = try? await shell(MacInputSession.current, serial)
+          .trimmingCharacters(in: .whitespacesAndNewlines),
+          MacInputSession.validIME(current), pending[serial]?.id == id else { return true }
         await stopInput(serial: serial)
       }
-      // Mac Input has no input view. Keep the hardware-keyboard preference
-      // enabled under it: some IMEs discard a tap if enabled during the switch.
-      let show = visible == false && sessions[serial] != nil ? true : visible
+      if visible == nil { await stopInput(serial: serial) }
+      // Keep the fallback IME hidden even if Mac Input disconnects. On
+      // physical touch enable it *before* switching back, so it sees the tap.
       let wasHidden = verifiedHidden.remove(serial) != nil
-      let success = (try? await apply(show, serial: serial, wasHidden: onTouch && wasHidden)) == true
-      if success, show == false { verifiedHidden.insert(serial) }
+      let success = (try? await apply(visible, serial: serial, wasHidden: onTouch && wasHidden)) == true
+      if visible == false {
+        if success { verifiedHidden.insert(serial) }
+        if pending[serial]?.id == id { await startInput(serial: serial) }
+      } else if visible == true {
+        await stopInput(serial: serial)
+      }
       return success
     }
     pending[serial] = (id, task)
@@ -154,6 +178,9 @@ public final class PhoneKeyboard {
     input.onDisconnect = { [weak self, weak input] in
       guard let self, self.sessions[serial] === input else { return }
       self.sessions[serial] = nil
+      // Revalidate and reconnect on the next Mac interaction, never in a
+      // loop and never while the user is typing directly on the phone.
+      self.verifiedHidden.remove(serial)
       self.onInputChanged?(serial, nil)
     }
     onInputChanged?(serial, input)

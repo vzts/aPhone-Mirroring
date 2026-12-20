@@ -5,6 +5,26 @@ import Carbon.HIToolbox
 /// Covers the common navigation / modifier set; printable characters fall back to
 /// `INJECT_TEXT` in MirrorEventView.
 enum MirrorKeyMap {
+  /// A text injector can supply Unicode alongside a placeholder virtual key
+  /// (often 0, the A key). NSEvent.characters alone also includes ordinary
+  /// layout translations, which must stay on the physical keyboard path.
+  static func injectedText(for event: NSEvent) -> String? {
+    guard event.type == .keyDown,
+          event.modifierFlags.intersection([.command, .control, .function]).isEmpty,
+          event.keyCode == kVK_Space || androidKeycode(for: event) == nil,
+          let cg = event.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) > 0 else { return nil }
+    var count = 0
+    cg.keyboardGetUnicodeString(maxStringLength: 0, actualStringLength: &count, unicodeString: nil)
+    guard count > 0 else { return nil }
+    var units = [UniChar](repeating: 0, count: count)
+    cg.keyboardGetUnicodeString(maxStringLength: units.count, actualStringLength: &count, unicodeString: &units)
+    let text = String(decoding: units.prefix(count), as: UTF16.self)
+    guard !text.unicodeScalars.contains(where: {
+      $0.properties.generalCategory == .control || (0xF700...0xF8FF).contains($0.value)
+    }) else { return nil }
+    return text
+  }
+
   /// Android KeyEvent.META_* flags.
   enum Meta: UInt32 {
     case shift   = 0x0000_0001

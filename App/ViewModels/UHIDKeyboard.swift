@@ -154,6 +154,10 @@ final class UHIDKeyboardManager {
   func handleFlagsChanged(with event: NSEvent) {
     let next = Self.modifiers(for: event)
     guard created, next != modifiers else { return }
+    // Injectors can wrap each literal character in Option or Shift. Wait
+    // for a real key down to carry those modifiers, but still send releases.
+    if modifiers == 0, pressedKeys.isEmpty, !event.modifierFlags.contains(.control),
+       let cg = event.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) > 0 { return }
     modifiers = next
     flush()
   }

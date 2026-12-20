@@ -175,6 +175,37 @@ final class PhoneKeyboardTests: XCTestCase {
     XCTAssertEqual(phone.writes, ["0", "1"])
   }
 
+  func testFailedHideRetriesOnceOnMacInputAndRestores() async {
+    let phone = Phone()
+    let keyboard = phone.keyboard!
+    phone.writable = false
+    let applied = await keyboard.prepareMirror(showKeyboard: false, serial: "phone")
+    XCTAssertFalse(applied)
+    XCTAssertEqual(phone.value, "1")
+    phone.writable = true
+    XCTAssertNotNil(keyboard.macInteraction(serial: "phone"))
+    XCTAssertNotNil(keyboard.macInteraction(serial: "phone"))
+    await keyboard.drain()
+    XCTAssertNil(keyboard.macInteraction(serial: "phone"))
+    XCTAssertEqual(phone.reads, 2)
+    XCTAssertEqual(phone.writes, ["0"])
+    _ = await keyboard.setVisible(nil, serial: "phone").value
+    XCTAssertEqual(phone.writes, ["0", "1"])
+    XCTAssertNil(keyboard.macInteraction(serial: "phone"))
+  }
+
+  func testFailedHideDoesNotOverrideExplicitShow() async {
+    let phone = Phone()
+    let keyboard = phone.keyboard!
+    phone.writable = false
+    _ = await keyboard.prepareMirror(showKeyboard: false, serial: "phone")
+    phone.writable = true
+    _ = await keyboard.setVisible(true, serial: "phone").value
+    XCTAssertNil(keyboard.macInteraction(serial: "phone"))
+    XCTAssertEqual(phone.value, "1")
+    XCTAssertTrue(phone.writes.isEmpty)
+  }
+
   func testInvalidReadDoesNotChangeSettings() async {
     let phone = Phone()
     phone.value = "unknown"

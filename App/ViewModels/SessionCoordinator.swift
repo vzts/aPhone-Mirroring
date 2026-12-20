@@ -397,9 +397,9 @@ final class SessionCoordinator: ObservableObject {
     mirrorWindows[device.id] = c
     let serial = device.id
     let id = phoneKey(serial)
-    c.eventView.onMacInteraction = { [weak self, weak c] in
-      guard let self, let c, !self.shuttingDown, self.mirrorWindows[serial] === c else { return }
-      self.phoneKeyboard.macInteraction(serial: serial)
+    c.eventView.onMacInteraction = { [weak self, weak c] click in
+      guard let self, let c, !self.shuttingDown, self.mirrorWindows[serial] === c else { return nil }
+      return self.phoneKeyboard.macInteraction(serial: serial, click: click)
     }
     c.session.onUnexpectedEnd = { [weak self, weak c] _ in
       Task { @MainActor in

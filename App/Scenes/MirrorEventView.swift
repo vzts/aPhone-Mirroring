@@ -4,30 +4,76 @@ import Carbon.HIToolbox
 import ScrcpyClient
 import MirrorEngine
 
+/// Hold the first tap and following controls in order while Android switches
+/// keyboards. Each binding owns its queue so a reconnect cannot replay input.
+@MainActor
+final class MirrorControlQueue {
+  private let send: (ControlMessage) -> Void
+  private var buffered: [ControlMessage] = []
+  private var deadline: Task<Void, Never>?
+  private var waiter: Task<Void, Never>?
+
+  init(send: @escaping (ControlMessage) -> Void) { self.send = send }
+
+  func enqueue(_ message: ControlMessage) {
+    if waiter == nil { send(message) }
+    else { buffered.append(message) }
+  }
+
+  func waitForKeyboard(_ change: Task<Bool, Never>) {
+    guard waiter == nil else { return }
+    // A slow or offline ADB service must not freeze the control channel.
+    deadline = Task { [weak self] in
+      do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+      self?.flush()
+    }
+    waiter = Task { [weak self] in
+      _ = await change.value
+      if !Task.isCancelled { self?.flush() }
+    }
+  }
+
+  private func flush() {
+    deadline?.cancel()
+    deadline = nil
+    waiter?.cancel()
+    waiter = nil
+    buffered.forEach(send)
+    buffered.removeAll()
+  }
+}
+
 final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
+  private var controls: MirrorControlQueue?
   private var controlSink: ((ControlMessage) -> Void)?
   private var keyboardTask: Task<Void, Never>?
 
   /// A keyboard belongs to exactly one control socket. Never create it on a
   /// stale channel if the window closes or reconnects during the startup delay.
   func bindControl(_ writer: ControlSocketWriter?) {
+    discardInjectedText()
     cancelInput()
     keyboardTask?.cancel()
     keyboardTask = nil
     uhidKeyboard?.destroy()
     uhidKeyboard = nil
-    controlSink = writer?.enqueue
-    guard let writer else { return }
-    keyboardTask = Task { [weak self, weak writer] in
+    controls = writer.map { MirrorControlQueue(send: $0.enqueue) }
+    controlSink = controls?.enqueue
+    guard let controls else { return }
+    keyboardTask = Task { [weak self, weak controls] in
       do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-      guard let self, let writer else { return }
-      let keyboard = UHIDKeyboardManager(sink: writer.enqueue)
+      guard let self, let controls else { return }
+      let keyboard = UHIDKeyboardManager(sink: controls.enqueue)
       self.uhidKeyboard = keyboard
       keyboard.create()
     }
   }
   /// Only a full phone mirror participates. A Fusion window handles clicks normally.
-  var onMacInteraction: (() -> Void)?
+  var onMacInteraction: ((_ click: Bool) -> Task<Bool, Never>?)?
+
+  private func beginMacInput(click: Bool) {
+    if let change = onMacInteraction?(click) { controls?.waitForKeyboard(change) }
+  }
   var wakeIfSleeping: (() -> Bool)?
   var deviceDimensions: CGSize = .zero {
     willSet {
@@ -90,6 +136,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   }
 
   func switchPhoneLanguage() {
+    flushInjectedText()
     if macInput != nil {
       guard let context = inputContext, let sources = context.keyboardInputSources,
             !sources.isEmpty, let selected = context.selectedKeyboardInputSource,
@@ -138,6 +185,42 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     }
   }
 
+  // Automation often sends one event per character. Separate clipboard
+  // writes can replace each other before Android processes the paste key.
+  private var injectedText = ""
+  private var pasteTask: Task<Void, Never>?
+  private var injectedKeys: [UInt16: Int64] = [:]
+
+  private func acceptInjectedText(_ text: String) {
+    if injectedText.isEmpty { finishComposition() }
+    // Keep each burst inside the companion frame or scrcpy clipboard limit.
+    let limit = macInput?.editing == true ? 16_384 : 262_130
+    if injectedText.utf8.count + text.utf8.count > limit { flushInjectedText() }
+    injectedText += text
+    pasteTask?.cancel()
+    pasteTask = Task { [weak self] in
+      do { try await Task.sleep(for: .milliseconds(35)) } catch { return }
+      self?.flushInjectedText()
+    }
+  }
+
+  private func discardInjectedText() {
+    pasteTask?.cancel()
+    pasteTask = nil
+    injectedText = ""
+  }
+
+  private func flushInjectedText() {
+    guard !injectedText.isEmpty else { return }
+    if let macInput, macInput.editing {
+      macInput.send(.commit, injectedText)
+    } else {
+      // Even ASCII INJECT_TEXT becomes keys interpreted by the phone's IME.
+      controlSink?(.setClipboard(text: injectedText, paste: true))
+    }
+    discardInjectedText()
+  }
+
   func insertText(_ string: Any, replacementRange: NSRange) {
     guard !resettingComposition,
           let text = (string as? NSAttributedString)?.string ?? string as? String else { return }
@@ -167,6 +250,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   }
 
   private func discardComposition() {
+    discardInjectedText()
     korean.reset()
     guard hasMarkedText() else { return }
     resettingComposition = true
@@ -176,6 +260,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   }
 
   private func finishComposition() {
+    flushInjectedText()
     if !korean.isEmpty {
       korean.reset()
       macInput?.send(.finish)
@@ -240,6 +325,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
 
   func cancelInput() {
     finishComposition()
+    injectedKeys.removeAll()
     wakeKeys.removeAll()
     for key in forwardedKeys.values { controlSink?(.keycode(key, action: .up)) }
     forwardedKeys.removeAll()
@@ -259,7 +345,13 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     }
   }
 
+  var onPointerActivity: (() -> Void)?
+
   private func route(_ event: MirrorPointerInput.Event, timestamp: TimeInterval? = nil) {
+    switch event {
+    case .down, .drag, .up, .scroll, .pinch: onPointerActivity?()
+    case .hover, .cancel, .timer: break
+    }
     let now = ProcessInfo.processInfo.systemUptime
     for message in pointer.handle(event, at: now, timestamp: timestamp) { controlSink?(message) }
     let deadline = pointer.nextDeadline
@@ -287,7 +379,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     guard let point = devicePoint(for: event) else { return }
     // The whole wake gesture stays on the Mac, even if the phone wakes mid-drag.
     if wakeIfSleeping?() == true { route(.cancel); return }
-    onMacInteraction?()
+    beginMacInput(click: true)
     finishComposition()
     route(.down(point), timestamp: event.timestamp)
   }
@@ -308,6 +400,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   /// Phone: Back, as scrcpy does. Desktop: a real right click, which apps
   /// answer with their context menu; Back stays on Esc and window buttons.
   override func rightMouseDown(with event: NSEvent) {
+    flushInjectedText()
     route(.cancel)
     if desktop {
       guard let point = devicePoint(for: event) else { return }
@@ -443,7 +536,13 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
       wakeKeys.insert(e.keyCode)
       return
     }
-    if !e.isARepeat { onMacInteraction?() }
+    if !e.isARepeat { beginMacInput(click: false) }
+    if let text = MirrorKeyMap.injectedText(for: e) {
+      injectedKeys[e.keyCode] = e.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID)
+      acceptInjectedText(text)
+      return
+    }
+    flushInjectedText()
     if let macInput, macInput.editing, interpretOnMac(e, input: macInput) { return }
     // Cover a quick first letter before the notification and a language
     // change while another app had focus. Never send keys to a background mirror.
@@ -465,6 +564,10 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
   }
 
   override func keyUp(with e: NSEvent) {
+    if let source = injectedKeys[e.keyCode], source == e.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) {
+      injectedKeys.removeValue(forKey: e.keyCode)
+      return
+    }
     if let key = forwardedKeys.removeValue(forKey: e.keyCode) {
       controlSink?(.keycode(key, action: .up, metaState: MirrorKeyMap.metaState(for: e)))
     } else if wakeKeys.remove(e.keyCode) == nil {

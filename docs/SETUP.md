@@ -16,6 +16,12 @@ on-screen keyboard** or **Settings › Mirroring** to change this preference
 for all mirrors. If a field already has focus, tap it again after enabling
 the keyboard. Closing the mirror restores the previous phone setting.
 
+With **Show on-screen keyboard** off, touching the phone temporarily
+restores its keyboard. Click or type in the mirror to switch back. The
+first click can take a moment while Android switches input methods.
+Leaving **Show on-screen keyboard** on keeps the phone keyboard available
+even after a click in the mirror.
+
 With the optional **aPhone Mac Input** companion installed, the main
 mirror uses the Mac input source for text while the on-screen keyboard is
 hidden. Standard Korean two-set composition runs on the Mac. **⌘A** ends
@@ -30,6 +36,12 @@ which languages are available and their order.
 Desktop Mode windows type the same way, as a physical keyboard that follows
 the Mac input source. When the on-screen keyboard is shown, it appears in
 the desktop window you’re typing in.
+
+For automation that sends Unicode text, enter the exact string you want,
+such as **쿠팡이츠**. A sequence like **znvkd** stays in Latin letters.
+When the Mac Input companion is editing, it commits the text directly.
+Otherwise, the mirror pastes the text through the Android clipboard.
+This replaces the phone’s clipboard even when clipboard sharing is off.
 
 See [Mac Input](../Helpers/MacInput/README.md) for installation and removal.
 
