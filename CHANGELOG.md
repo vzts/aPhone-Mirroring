@@ -2,6 +2,13 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [v3.1.2] - 2026-12-21
+
+### Fixed
+- Android could reject taps and drags or warn about `[BBQ] aPhone Mirroring Cursor` in 3.1.1. Update the Mac app and reconnect the phone. No Android security setting needs to change.
+- The phone draws one translucent pointer beside the touch point. It reuses the same image while moving and pressing, with no extra cursor layer over the target.
+- The physical pointer requires a compatible Android 13+ device. On Android 11 and 12, or when the phone cannot provide the required input policy, the pointer stays on the Mac. Mirroring and phone control remain available.
+
 ## [v3.1.1] - 2026-12-21
 
 ### Fixed
