@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce the patched touch and wireless server from pinned scrcpy sources.
+# Reproduce the patched touch, wireless and cursor server from pinned scrcpy sources.
 # A normal Mac build uses the checked-in jar and requires no Android SDK.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,6 +15,8 @@ cd "$work/source"
 [[ "$(git rev-parse HEAD)" == "$SCRCPY_COMMIT" ]] || { echo "Unexpected scrcpy source revision" >&2; exit 1; }
 git apply "$root/Helpers/TimedTouch/controller.patch"
 git apply "$root/Helpers/WirelessVideo/server.patch"
+git apply "$root/Helpers/PhoneCursor/server.patch"
+cp "$root/Helpers/PhoneCursor/PhoneCursor.java" server/src/main/java/com/genymobile/scrcpy/control/
 mkdir -p "$work/output"
 BUILD_DIR="$work/output" bash server/build_without_gradle.sh
 artifact="$work/output/scrcpy-server"

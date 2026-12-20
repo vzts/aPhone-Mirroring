@@ -13,7 +13,10 @@ public actor ControlSocketWriter {
   }
   private nonisolated let state = Mutex(State())
 
-  public init(connection: NWConnection, additional: [NWConnection] = []) {
+  public nonisolated let supportsPhoneCursor: Bool
+
+  public init(connection: NWConnection, additional: [NWConnection] = [], supportsPhoneCursor: Bool = false) {
+    self.supportsPhoneCursor = supportsPhoneCursor
     lanes = [connection] + additional
   }
 
@@ -28,6 +31,7 @@ public actor ControlSocketWriter {
   // under the same lock that reserves the final screen restore.
   private nonisolated func submit(_ message: ControlMessage, phase: Phase,
                                   completion: @escaping @Sendable (NWError?) -> Void) -> Bool {
+    guard message.type != .phoneCursor || supportsPhoneCursor else { return false }
     let data = message.serialize()
     return state.withLock { state in
       guard state.phase == phase else { return false }

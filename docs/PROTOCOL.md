@@ -1,8 +1,9 @@
 # Wire protocols
 
 This describes the protocols implemented by this checkout. The bundled server
-is scrcpy 5.0.1 with patches for [touch timing](../Helpers/TimedTouch/controller.patch)
-and [wireless transport](../Helpers/WirelessVideo/server.patch).
+is scrcpy 5.0.1 with patches for [touch timing](../Helpers/TimedTouch/controller.patch),
+[wireless transport](../Helpers/WirelessVideo/server.patch)
+and the [phone cursor](../Helpers/PhoneCursor/server.patch).
 The release, revision and hashes are in [versions.env](../scripts/versions.env).
 Use [StreamTests](../Packages/ScrcpyClient/Tests/ScrcpyClientTests/StreamTests.swift)
 and [MirrorLifecycleTests](../Tests/MirrorLifecycleTests.swift) as byte-level examples.
@@ -107,6 +108,13 @@ bitrate when supported. USB and low-data mode omit both options.
   bits of each video payload length hold the active count minus one.
   The remaining 30 bits encode the byte length.
 
+For a physical display with control, the client also requests `phone_cursor=true`.
+The server sets bit 24 (`0x01000000`) on a recognized session marker to
+advertise cursor support. A single socket then uses `0x81415002` plus the
+resize bit. The client clears bit 24 before checking the lane marker.
+A stock session, a virtual desktop or a server without this capability
+never receives a cursor hint.
+
 The encoder sends complete packets starting on socket zero. After each
 packet, including codec configuration, both ends advance to
 `(index + 1) % activeCount` using the count on that packet. A session header
@@ -161,6 +169,14 @@ starts with one type byte. Strings use byte counts and UTF-8. Position is
 | 17 | Reset video | Empty |
 | 21 | Resize display | Width and height u16 |
 | 22 | Scan file | Path length u32 and path |
+| 112 | Phone cursor | Mode u8, start x/y and end x/y u16, duration in ms u16 |
+
+Cursor coordinates are fractions of the video bounds from the top left,
+scaled to 0–65535. Modes 0, 1, 2 and 3 hide, follow input, show an external
+gesture or follow with a press. Bit 7 requests reduced motion. The cursor
+worker draws on the physical display without injecting input. During normal
+movement it reads the coordinates already in touch and scroll messages.
+The worker hides the layer on inactivity and releases it on disconnect.
 
 Single-finger input uses pointer ID `-4` and carries the low 32 bits of event
 time in milliseconds in the action button. The Android patch accumulates

@@ -60,6 +60,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     uhidKeyboard = nil
     controls = writer.map { MirrorControlQueue(send: $0.enqueue) }
     controlSink = controls?.enqueue
+    supportsPhoneCursor = !desktop && writer?.supportsPhoneCursor == true
     guard let controls else { return }
     keyboardTask = Task { [weak self, weak controls] in
       do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
@@ -299,7 +300,26 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
     }
   }
 
+  private var supportsPhoneCursor = false
+  private var sentPhoneCursor = false
+  private var lastBackDrag: TimeInterval = 0
+
+  private func phoneCursor(_ mode: ControlMessage.CursorMode, at point: CGPoint, to end: CGPoint? = nil,
+                           duration: TimeInterval = 0) {
+    guard supportsPhoneCursor, let controlSink, !bounds.isEmpty else { return }
+    func normalized(_ p: CGPoint) -> CGPoint {
+      CGPoint(x: (p.x - bounds.minX) / bounds.width, y: (bounds.maxY - p.y) / bounds.height)
+    }
+    controlSink(.phoneCursor(mode, at: normalized(point), to: end.map(normalized), duration: duration,
+                             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    sentPhoneCursor = true
+  }
+
   private func clearMirrorCursor() {
+    if sentPhoneCursor {
+      controlSink?(.phoneCursor(.hide))
+      sentPhoneCursor = false
+    }
     let following = mirrorCursor.isFollowing
     mirrorCursor.hide()
     if following { window?.invalidateCursorRects(for: self) }
@@ -321,7 +341,19 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
       ((event.type == .magnify || event.type == .scrollWheel) && event.phase.contains(.began))
     let drag = event.type == .leftMouseDragged || event.type == .rightMouseDragged
     mirrorCursor.follow(on: layer, at: point, press: press, drag: drag)
-    if !wasFollowing && mirrorCursor.isFollowing { window.invalidateCursorRects(for: self) }
+    if !wasFollowing && mirrorCursor.isFollowing {
+      window.invalidateCursorRects(for: self)
+      phoneCursor(press ? .press : .follow, at: point)
+    } else if !desktop {
+      // Normal movement, presses and drags already carry position. Back
+      // has no coordinates and pinch events carry two separate contacts.
+      if event.type == .rightMouseDown || (event.type == .magnify && press) {
+        phoneCursor(.press, at: point)
+      } else if event.type == .rightMouseDragged, event.timestamp - lastBackDrag >= 1.0 / 60 {
+        lastBackDrag = event.timestamp
+        phoneCursor(.follow, at: point)
+      }
+    }
   }
 
   override func mouseEntered(with event: NSEvent) {
@@ -343,6 +375,7 @@ final class MirrorEventView: NSView, @preconcurrency NSTextInputClient {
             let gesture = AgentGesture(geometry: geometry, panel: panel(),
                                        stream: deviceDimensions, bounds: bounds) else { return }
       if mirrorCursor.isFollowing { clearMirrorCursor() }
+      phoneCursor(.gesture, at: gesture.start, to: gesture.end, duration: gesture.duration)
       mirrorCursor.show(on: layer, at: gesture.start, to: gesture.end, duration: gesture.duration)
     }
   }

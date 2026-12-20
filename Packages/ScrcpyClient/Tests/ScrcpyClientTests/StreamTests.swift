@@ -27,6 +27,30 @@ private func connect(to port: UInt16, sending bytes: Data = Data()) throws -> In
 }
 
 final class StreamTests: XCTestCase {
+  func testPhoneCursorRequiresNegotiationAndPreservesVideoFraming() async throws {
+    let header = Data("Phone".utf8) + Data(count: 59) + Data("h265".utf8)
+    let cases: [([UInt8], Bool, Int, Bool)] = [
+      ([0x80, 0, 0, 0], false, 1, false),
+      ([0x81, 0, 0, 0], false, 1, false),
+      ([0x81, 0x41, 0x50, 2], true, 1, false),
+      ([0x81, 0x41, 0x51, 9], true, 4, true),
+      ([0x80, 0x41, 0x51, 8], false, 4, true)
+    ]
+    for (flags, cursor, lanes, adaptive) in cases {
+      let listener = try SocketAcceptor(expected: 1)
+      let port = try await listener.start()
+      let peer = try connect(to: port, sending: header + Data(flags + [0, 0, 4, 56, 0, 0, 7, 128]))
+      defer { close(peer) }
+      let connection = try await listener.next()
+      let info = try await ScrcpyServerLauncher.readVideoMetadata(connection, expectedCodec: "h265")
+      connection.cancel()
+      await listener.stop()
+      XCTAssertEqual(info.phoneCursor, cursor)
+      XCTAssertEqual(info.lanes, lanes)
+      XCTAssertEqual(info.adaptive, adaptive)
+    }
+  }
+
   func testWirelessVideoKeepsConfigAndRotationInEncoderOrder() async throws {
     let listener = try SocketAcceptor(expected: 3)
     let port = try await listener.start()
@@ -95,6 +119,8 @@ final class StreamTests: XCTestCase {
     let writer = ControlSocketWriter(connection: try await listener.next())
     let key = ControlMessage.keycode(3, action: .up)
     let restore = ControlMessage.setScreenPowerMode(2)
+    // The stock server would close the control channel on an unknown type.
+    writer.enqueue(.phoneCursor(.follow))
     writer.enqueue(key)
     async let repeatedClose: Void = writer.sendAndClose(restore)
     await writer.sendAndClose(restore)

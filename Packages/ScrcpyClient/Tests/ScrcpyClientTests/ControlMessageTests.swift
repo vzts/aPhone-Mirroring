@@ -2,6 +2,15 @@ import XCTest
 @testable import ScrcpyClient
 
 final class ControlMessageTests: XCTestCase {
+  func testPhoneCursorHintsHaveNoInputOpcode() {
+    let hint = ControlMessage.phoneCursor(.gesture, at: CGPoint(x: 0.25, y: 0.5),
+                                          to: CGPoint(x: 1, y: 0), duration: 0.3)
+    XCTAssertEqual(hint.serialize(), Data([112, 2, 64, 0, 128, 0, 255, 255, 0, 0, 1, 44]))
+    XCTAssertEqual(ControlMessage.phoneCursor(.hide).serialize(), Data([112]) + Data(count: 11))
+    let bounded = ControlMessage.phoneCursor(.follow, at: CGPoint(x: -1, y: 2), reduceMotion: true)
+    XCTAssertEqual(bounded.serialize(), Data([112, 129, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0]))
+  }
+
   func test_serialize_prefixesTypeByte() {
     let msg = ControlMessage(type: .backOrScreenOn, payload: Data())
     XCTAssertEqual(msg.serialize().first, ControlMessageType.backOrScreenOn.rawValue)

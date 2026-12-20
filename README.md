@@ -44,7 +44,7 @@
 <sub>Illustrated demo above. Files and Connection are rendered from the app’s SwiftUI views with sample data.</sub>
 
 - **Copy and paste** text between devices with <kbd>⌘C</kbd> and <kbd>⌘V</kbd>. Scroll and swipe with the trackpad.
-- **Follow your pointer.** A mint cursor tracks your mouse or trackpad in the mirror and Desktop Mode. To keep the Mac pointer, turn off **Settings › Mirroring › Use custom cursor**.
+- **Follow your pointer.** A mint cursor follows your mouse or trackpad on both the Mac and the physical phone screen on compatible Android 11+ devices. In Desktop Mode it stays on the Mac. To keep the Mac pointer, turn off **Settings › Mirroring › Use custom cursor**.
 - **Capture a walkthrough.** Move the pointer to the top of the mirror to take a screenshot or record an MP4. You can also play phone audio on the Mac.
 - **Open a second display.** Choose **… › Desktop Mode…** on Android 14+. The layout depends on the phone’s launcher.
 

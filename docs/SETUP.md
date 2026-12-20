@@ -53,6 +53,20 @@ send the current text. Copies from either phone window reach the Mac, and the
 app skips automatic forwarding of those copies to other connected phones.
 Turn off sharing before copying sensitive text.
 
+## Cursor on the phone
+
+With **Settings › Mirroring › Use custom cursor** on, move the pointer
+inside the main mirror. The mint pointer appears on the Mac and on the
+unlocked phone. It disappears from the phone when the pointer leaves,
+the window loses focus or the pointer rests for about 2.4 seconds.
+Switch the setting off to use the standard Mac pointer and hide the
+phone cursor.
+
+The phone cursor uses the bundled mirroring server on compatible Android
+11+ devices. It needs no companion app or additional permission. If a
+device cannot provide the drawing surface, the Mac keeps its local pointer.
+Desktop Mode targets a separate display and leaves the phone screen alone.
+
 ## Scrolling and dragging
 
 Use two fingers to scroll vertically on the trackpad. Hold **Option** for

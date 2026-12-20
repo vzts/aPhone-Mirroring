@@ -11,6 +11,8 @@ final class ScrcpyOptionsTests: XCTestCase {
     XCTAssertTrue(args.contains("video_codec=h265"))
     XCTAssertTrue(args.contains("audio=true"))
     XCTAssertTrue(args.contains("control=true"))
+    XCTAssertTrue(args.contains("phone_cursor=true"))
+    XCTAssertFalse(ScrcpyOptions(controlEnabled: false).serverArgs(scid: "abc12345").contains("phone_cursor=true"))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("max_size=") }))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("new_display=") }))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("video_encoder=") }))
@@ -39,6 +41,7 @@ final class ScrcpyOptionsTests: XCTestCase {
     XCTAssertTrue(args.contains("audio=false"))
     XCTAssertTrue(args.contains("max_size=1080"))
     XCTAssertTrue(args.contains("new_display=1920x1080/180"))
+    XCTAssertFalse(args.contains("phone_cursor=true"))
   }
 }
 

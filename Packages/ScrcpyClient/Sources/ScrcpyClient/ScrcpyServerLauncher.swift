@@ -94,6 +94,7 @@ public struct ScrcpyOptions: Sendable {
       "cleanup=true",
       "raw_stream=false",
     ]
+    if controlEnabled, newDisplay == nil, displayId >= 0 { args.append("phone_cursor=true") }
     if videoLanes > 1 { args += ["video_lanes=\(videoLanes)", "adaptive_video=true"] }
     if Self.frameStats { args.append("video_stats=true") }
     if let encoder = videoEncoder { args.append("video_encoder=\(encoder)") }
@@ -112,11 +113,12 @@ public actor ScrcpyServerLauncher {
     private let extraVideo: [NWConnection]
     public var videoLaneCount: Int { 1 + extraVideo.count }
     public let adaptiveVideo: Bool
+    public let supportsPhoneCursor: Bool
     public func makeVideoStream(onSession: (@Sendable () -> Void)? = nil) -> VideoStream {
       VideoStream(connection: video, additional: extraVideo, adaptive: adaptiveVideo, onSession: onSession)
     }
     public func makeControlWriter() -> ControlSocketWriter? {
-      control.map { ControlSocketWriter(connection: $0, additional: extraVideo) }
+      control.map { ControlSocketWriter(connection: $0, additional: extraVideo, supportsPhoneCursor: supportsPhoneCursor) }
     }
     public let audio: NWConnection?
     public let control: NWConnection?
@@ -128,6 +130,7 @@ public actor ScrcpyServerLauncher {
       video: NWConnection,
       extraVideo: [NWConnection] = [],
       adaptiveVideo: Bool = false,
+      supportsPhoneCursor: Bool = false,
       audio: NWConnection?,
       control: NWConnection?,
       deviceName: String,
@@ -137,6 +140,7 @@ public actor ScrcpyServerLauncher {
       self.video = video
       self.extraVideo = extraVideo
       self.adaptiveVideo = adaptiveVideo
+      self.supportsPhoneCursor = supportsPhoneCursor
       self.audio = audio
       self.control = control
       self.deviceName = deviceName
@@ -257,6 +261,7 @@ public actor ScrcpyServerLauncher {
       // The server's CleanUp process unlinks its own jar after startup.
       serverMayNeedRemoval = false
       return Sockets(video: video, extraVideo: extraVideo, adaptiveVideo: metadata.adaptive,
+                     supportsPhoneCursor: metadata.phoneCursor && options.newDisplay == nil,
                      audio: audio, control: control, deviceName: metadata.deviceName,
                      videoWidth: metadata.width, videoHeight: metadata.height)
     } catch {
@@ -399,6 +404,7 @@ public actor ScrcpyServerLauncher {
     let height: UInt32
     let lanes: Int
     let adaptive: Bool
+    let phoneCursor: Bool
   }
 
   /// A connected server can stall before producing its first session packet.
@@ -442,12 +448,16 @@ public actor ScrcpyServerLauncher {
           width <= UInt16.max, height <= UInt16.max else {
       throw DroidMirroringError.scrcpyProtocol("invalid video session packet")
     }
-    let marker = flags & 0xffff_ff00
+    // Only the two aPhone markers can opt in. Unknown stock flags must
+    // never cause an unsupported message to reach the control channel.
+    let marker = flags & 0xfeff_ff00
     let adaptive = marker == 0x8041_5100
     let lanes = adaptive || marker == 0x8041_5000 ? Int((flags & 0xfe) >> 1) : 1
     guard (1...4).contains(lanes), !adaptive || lanes == 4 else {
       throw DroidMirroringError.scrcpyProtocol("invalid video lane count")
     }
-    return VideoMetadata(deviceName: name, width: width, height: height, lanes: lanes, adaptive: adaptive)
+    let cursor = (adaptive || marker == 0x8041_5000) && flags & 0x0100_0000 != 0
+    return VideoMetadata(deviceName: name, width: width, height: height, lanes: lanes,
+                         adaptive: adaptive, phoneCursor: cursor)
   }
 }

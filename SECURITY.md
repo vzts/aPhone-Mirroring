@@ -33,8 +33,9 @@ Surfaces we treat as security-relevant:
 - **ADB wire protocol** — `Packages/ADBKit/Sources/ADBKit/ADBConnection.swift`
   and friends. Untrusted bytes from the local adb daemon or a paired device.
 - **scrcpy server** — the bundled Apache-2.0 server includes our
-  `Helpers/TimedTouch/controller.patch` and `Helpers/WirelessVideo/server.patch`.
-  Report issues in either patch here.
+  touch timing, wireless transport and physical display cursor changes in
+  `Helpers/TimedTouch`, `Helpers/WirelessVideo` and `Helpers/PhoneCursor`.
+  Report issues in these changes here.
   Report vulnerabilities in scrcpy itself to the
   [upstream project](https://github.com/Genymobile/scrcpy/security).
 - **Wireless ADB pairing** — `Packages/ADBKit/Sources/ADBKit/ADBWirelessClient.swift`.

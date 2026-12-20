@@ -38,6 +38,49 @@ final class MirrorCursorTests: XCTestCase {
   }
 
   @MainActor
+  func testPhysicalCursorUsesOneHintOnEntryAndOneOnExit() async throws {
+    _ = NSApplication.shared
+    for (desktop, supported) in [(false, true), (false, false), (true, true)] {
+      let listener = try SocketAcceptor(expected: 1)
+      let port = try await listener.start()
+      let peer = NWConnection(host: "127.0.0.1", port: try XCTUnwrap(NWEndpoint.Port(rawValue: port)), using: .tcp)
+      peer.start(queue: .global())
+      defer { peer.cancel() }
+      let writer = ControlSocketWriter(connection: try await listener.next(), supportsPhoneCursor: supported)
+      let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      let view = MirrorEventView(layer: CAMetalLayer(), desktop: desktop)
+      window.contentView = view
+      view.deviceDimensions = stream
+      view.useCustomCursor = true
+      view.bindControl(writer)
+      let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: CGPoint(x: 90, y: 600),
+                                                 modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 1, clickCount: 0, pressure: 0))
+      view.mouseEntered(with: event)
+      view.mouseEntered(with: event)
+      view.mouseExited(with: event)
+      view.mouseExited(with: event)
+      view.bindControl(nil)
+      await writer.sendAndClose(.resetVideo())
+      var messages = Data()
+      if !desktop && supported {
+        messages += ControlMessage.phoneCursor(.follow, at: CGPoint(x: 0.25, y: 0.25),
+                                                reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion).serialize()
+        messages += ControlMessage.phoneCursor(.hide).serialize()
+      }
+      messages += ControlMessage.resetVideo().serialize()
+      let expected = messages
+      let received = expectation(description: "Ordered cursor hints")
+      peer.receive(minimumIncompleteLength: expected.count, maximumLength: expected.count) { data, _, _, _ in
+        XCTAssertEqual(data, expected)
+        received.fulfill()
+      }
+      await fulfillment(of: [received], timeout: 2)
+      await listener.stop()
+    }
+  }
+
+  @MainActor
   func testMouseAndTrackpadCursorInPhoneAndDesktopWindows() throws {
     _ = NSApplication.shared
     for desktop in [false, true] {

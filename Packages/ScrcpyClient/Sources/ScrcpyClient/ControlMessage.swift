@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum ControlMessageType: UInt8, Sendable {
   case injectKeycode = 0, injectText = 1, injectTouchEvent = 2, injectScrollEvent = 3
@@ -8,6 +9,7 @@ public enum ControlMessageType: UInt8, Sendable {
   case openHardKeyboardSettings = 15, startApp = 16, resetVideo = 17
   case cameraSetTorch = 18, cameraZoomIn = 19, cameraZoomOut = 20
   case resizeDisplay = 21, scanFile = 22
+  case phoneCursor = 112
 }
 
 public enum KeyEventAction: UInt8, Sendable { case down = 0, up = 1 }
@@ -41,6 +43,24 @@ public struct ControlMessage: Sendable {
 }
 
 public extension ControlMessage {
+  enum CursorMode: UInt8, Sendable { case hide = 0, follow, gesture, press }
+
+  /// A visual-only hint in normalized, top-left video coordinates. Motion
+  /// after entry piggybacks on the regular touch and hover packets.
+  static func phoneCursor(_ mode: CursorMode, at start: CGPoint = .zero, to end: CGPoint? = nil,
+                          duration: TimeInterval = 0, reduceMotion: Bool = false) -> ControlMessage {
+    var p = Data([mode.rawValue | (reduceMotion ? 0x80 : 0)])
+    for point in [start, end ?? start] {
+      for value in [point.x, point.y] {
+        let normalized = value.isFinite ? max(0, min(1, value)) : 0
+        p.appendBE(UInt16((normalized * CGFloat(UInt16.max)).rounded()))
+      }
+    }
+    let seconds = duration.isFinite ? max(0, min(10, duration)) : 0
+    p.appendBE(UInt16((seconds * 1000).rounded()))
+    return ControlMessage(type: .phoneCursor, payload: p)
+  }
+
   static func touch(action: TouchAction, x: Int32, y: Int32, screenWidth: UInt16, screenHeight: UInt16,
                     pressure: Double = 1, pointerId: UInt64 = .max,
                     actionButton: MotionButton = .primary, buttons: MotionButton = []) -> ControlMessage {

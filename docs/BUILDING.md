@@ -95,8 +95,10 @@ resources with a fresh build. Neither check needs a signing key or a phone.
 To regenerate the wake-lock helper, omit `--check`. For APK signing and manual
 installation, see [Mac Input](../Helpers/MacInput/README.md). To reproduce the
 bundled server, `./scripts/build-scrcpy-server.sh` downloads the pinned source,
-checks the commit, applies [controller.patch](../Helpers/TimedTouch/controller.patch)
-and [server.patch](../Helpers/WirelessVideo/server.patch), then verifies the generated jar before replacing the bundled copy.
+checks the commit, applies the [touch](../Helpers/TimedTouch/controller.patch),
+[wireless](../Helpers/WirelessVideo/server.patch) and [cursor](../Helpers/PhoneCursor/server.patch)
+patches, and copies [PhoneCursor.java](../Helpers/PhoneCursor/PhoneCursor.java)
+into the control package. It verifies the generated jar before replacing the bundled copy.
 
 ## Optional device and audio checks
 
