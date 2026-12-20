@@ -2,17 +2,23 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
-## [Unreleased]
+## [v3.1.0] - 2026-12-21
 
 ### Added
 - A mint cursor follows your mouse or trackpad in the mirror and Desktop Mode, with a ripple on clicks and a short trail on drags. Toggle it in **Settings › Mirroring › Use custom cursor**.
+- The main mirror can also show taps and swipes sent through the bundled agent skill. The cursor respects the Mac’s Reduce Motion setting.
 
 ### Changed
-- Default to 4 Mbps and 60 fps at native resolution.
-- Adjust wireless video between two and four ADB streams as frame timing changes. Reduce display buffering while scrolling or dragging.
-- React to rotation without restarting a stream that has already adjusted to the same display.
-- Keep mirroring and phone control available with ADB alone. The agent can optionally read the screen through an existing MyApp quick control service.
-- Add opt-in frame timing diagnostics for wireless troubleshooting.
+- The default video settings are 4 Mbps and up to 60 fps at native resolution.
+- Wireless video adjusts between two and four ADB streams as frame timing changes. The Mac reduces buffering during scrolling and dragging.
+- Rotating the phone keeps the current stream when the encoder has already adjusted to the same display.
+- Mirroring and phone control work with ADB alone. The agent can optionally read the screen through an existing MyApp quick control service.
+- Frame timing diagnostics are available on request with `APHONE_FRAME_STATS=1`.
+
+### Fixed
+- Returning to the Mac after typing on the phone hides the Android keyboard when requested and keeps the first tap in order.
+- Automated text input preserves Korean and other Unicode text.
+- Wireless mirroring can start on a single video stream if the extra connections are unavailable. A failed connection to a second phone no longer blocks the first mirror.
 
 ## [v3.0.0] - 2026-12-21
 
