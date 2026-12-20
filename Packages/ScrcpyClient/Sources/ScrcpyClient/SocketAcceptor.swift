@@ -3,7 +3,8 @@ import Network
 import SharedModels
 
 /// The reverse tunnel opens video, optional audio and control connections
-/// in that order. Socket readiness is asynchronous and may arrive out of order.
+/// in that order, followed by any additional wireless streams. Socket
+/// readiness is asynchronous and may arrive out of order.
 public actor SocketAcceptor {
   public private(set) var port: NWEndpoint.Port
   private let expected: Int

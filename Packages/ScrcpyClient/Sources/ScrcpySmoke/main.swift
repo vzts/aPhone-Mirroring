@@ -48,19 +48,21 @@ struct ScrcpySmoke {
     let launcher = ScrcpyServerLauncher(adb: adb, serial: device.id, resources: resources)
 
     print("==> Launching scrcpy-server …")
-    let sockets = try await launcher.launch(ScrcpyOptions(
+    var options = ScrcpyOptions(
       videoBitRate: 4_000_000,
       maxFps: 60,
       videoCodec: "h264",
       audioEnabled: false,
       controlEnabled: false
-    ))
-    print("==> Sockets established")
+    )
+    options.wirelessVideo = device.transport == .wifi
+    let sockets = try await launcher.launch(options)
+    print("==> Sockets established (video lanes: \(sockets.videoLaneCount))")
     print("    device name : \(sockets.deviceName)")
     print("    video size  : \(sockets.videoWidth) x \(sockets.videoHeight)")
 
     do {
-      try await verifyFrames(VideoStream(connection: sockets.video))
+      try await verifyFrames(sockets.makeVideoStream())
     } catch {
       await launcher.stop()
       throw error

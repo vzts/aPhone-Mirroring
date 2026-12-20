@@ -25,6 +25,8 @@ public final class MirrorSession {
   // The main actor owns the public session and transitions. Detached loops
   // use only the streams and decoders belonging to their launch.
   public private(set) var state: State = .idle
+  /// Reconfiguration signaled by the encoder (rotation or resizing).
+  public var onVideoSession: (@Sendable () -> Void)?
   public var onUnexpectedEnd: (@Sendable (String) -> Void)?
   private var stopTask: Task<Void, Never>?
   private var audioPaused = false
@@ -86,18 +88,27 @@ public final class MirrorSession {
     deviceName = sockets.deviceName
     dimensions = (sockets.videoWidth, sockets.videoHeight)
     if let connection = sockets.control {
-      control = ControlSocketWriter(connection: connection)
+      control = sockets.makeControlWriter()
       deviceMessageReader = DeviceMessageReader(connection: connection)
     }
 
     let codec: VTDecoder.Codec = options.videoCodec == "h264" ? .h264 : .h265
-    let decoder = VTDecoder(codec: codec, onFrame: frameSink)
-    let stream = VideoStream(connection: sockets.video)
+    let stats = ScrcpyOptions.frameStats ? DecodeStatistics() : nil
+    let decoder = VTDecoder(codec: codec) { [frameSink] buffer, pts in
+      stats?.decoded(pts)
+      frameSink(buffer, pts)
+    }
+    let stream = sockets.makeVideoStream { [weak self, weak launcher] in
+      Task { @MainActor in
+        guard let self, let launcher, self.launcher === launcher else { return }
+        self.onVideoSession?()
+      }
+    }
     self.decoder = decoder
     self.stream = stream
     state = .streaming
     receiveTask = Task.detached(priority: .userInitiated) { [weak self, control] in
-      let reason = await Self.runReceiveLoop(stream: stream, decoder: decoder, control: control)
+      let reason = await Self.runReceiveLoop(stream: stream, decoder: decoder, control: control, stats: stats)
       if let reason, !Task.isCancelled { await self?.endUnexpectedly(reason, stream: stream) }
     }
 
@@ -155,6 +166,7 @@ public final class MirrorSession {
       await self?.finishStop()
     }
     stopTask = task
+    onVideoSession = nil
     receiveTask = nil
     audioTask = nil
     stream = nil
@@ -174,7 +186,7 @@ public final class MirrorSession {
   }
 
   private nonisolated static func runReceiveLoop(stream: VideoStream, decoder: VTDecoder,
-                                                control: ControlSocketWriter?) async -> String? {
+                                                control: ControlSocketWriter?, stats: DecodeStatistics?) async -> String? {
     var recovery = KeyframeRecovery()
     var decodedAtRequest: UInt64 = 0
     while !Task.isCancelled {
@@ -185,6 +197,7 @@ public final class MirrorSession {
         return "video stream ended: \(error)"
       }
       let pts = CMTime(value: CMTimeValue(frame.pts), timescale: 1_000_000)
+      stats?.received(frame, pts: pts)
       let result = (try? decoder.feed(
         packet: frame.payload, pts: pts, isConfig: frame.isConfig, isKeyframe: frame.isKeyframe
       )) ?? .needsKeyframe

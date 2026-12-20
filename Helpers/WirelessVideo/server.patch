@@ -1,0 +1,400 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
+index 26a6ba9..d642aed 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/Options.java
++++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
+@@ -33,6 +33,9 @@ public class Options {
+     private VideoSource videoSource = VideoSource.DISPLAY;
+     private AudioSource audioSource = AudioSource.OUTPUT;
+     private boolean audioDup;
++    private int videoLanes = 1;
++    private boolean adaptiveVideo;
++    private boolean videoStats;
+     private int videoBitRate = 8000000;
+     private int audioBitRate = 128000;
+     private float maxFps;
+@@ -131,6 +134,18 @@ public class Options {
+         return audioDup;
+     }
+
++    public boolean getAdaptiveVideo() {
++        return adaptiveVideo;
++    }
++
++    public boolean getVideoStats() {
++        return videoStats;
++    }
++
++    public int getVideoLanes() {
++        return videoLanes;
++    }
++
+     public int getVideoBitRate() {
+         return videoBitRate;
+     }
+@@ -399,6 +414,18 @@ public class Options {
+                     }
+                     options.minSizeAlignment = align;
+                     break;
++                case "adaptive_video":
++                    options.adaptiveVideo = Boolean.parseBoolean(value);
++                    break;
++                case "video_stats":
++                    options.videoStats = Boolean.parseBoolean(value);
++                    break;
++                case "video_lanes":
++                    options.videoLanes = Integer.parseInt(value);
++                    if (options.videoLanes < 1 || options.videoLanes > 4) {
++                        throw new IllegalArgumentException("Invalid video lane count");
++                    }
++                    break;
+                 case "video_bit_rate":
+                     options.videoBitRate = Integer.parseInt(value);
+                     break;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/Server.java b/server/src/main/java/com/genymobile/scrcpy/Server.java
+index d7d1a76..8fb0e03 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/Server.java
++++ b/server/src/main/java/com/genymobile/scrcpy/Server.java
+@@ -139,6 +139,19 @@ public final class Server {
+             if (video) {
+                 Streamer videoStreamer = new Streamer(connection.getVideoFd(), options.getVideoCodec(), options.getSendStreamMeta(),
+                         options.getSendFrameMeta());
++                if (!tunnelForward && options.getVideoLanes() > 1 && options.getSendStreamMeta() && options.getSendFrameMeta()) {
++                    try {
++                        boolean adaptive = options.getAdaptiveVideo() && options.getVideoLanes() == 4;
++                        java.io.InputStream feedback = adaptive ? connection.getVideoFeedback() : null;
++                        videoStreamer.setVideoLanes(connection.openVideoLanes(scid, options.getVideoLanes()));
++                        if (feedback != null) {
++                            videoStreamer.enableFeedback(feedback);
++                        }
++                    } catch (IOException e) {
++                        // Neither side has committed to extra lanes until the session header.
++                        Ln.w("Extra video sockets unavailable, using the original connection");
++                    }
++                }
+                 SurfaceCapture surfaceCapture;
+                 if (options.getVideoSource() == VideoSource.DISPLAY) {
+                     NewDisplay newDisplay = options.getNewDisplay();
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlChannel.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlChannel.java
+index 2f12cdb..303e77d 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/ControlChannel.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlChannel.java
+@@ -6,16 +6,29 @@ import java.io.IOException;
+
+ public final class ControlChannel {
+
+-    private final ControlMessageReader reader;
++    private ControlMessageReader[] readers;
++    private int nextReader;
+     private final DeviceMessageWriter writer;
+
+     public ControlChannel(LocalSocket controlSocket) throws IOException {
+-        reader = new ControlMessageReader(controlSocket.getInputStream());
++        readers = new ControlMessageReader[] {new ControlMessageReader(controlSocket.getInputStream())};
+         writer = new DeviceMessageWriter(controlSocket.getOutputStream());
+     }
+
++    // Installed before Controller.start(). Each client write is a whole message.
++    public void addInputs(LocalSocket[] sockets) throws IOException {
++        ControlMessageReader[] inputs = new ControlMessageReader[1 + sockets.length];
++        inputs[0] = readers[0];
++        for (int i = 0; i < sockets.length; ++i) {
++            inputs[1 + i] = new ControlMessageReader(sockets[i].getInputStream());
++        }
++        readers = inputs;
++    }
++
+     public ControlMessage recv() throws IOException {
+-        return reader.read();
++        ControlMessage message = readers[nextReader].read();
++        nextReader = (nextReader + 1) % readers.length;
++        return message;
+     }
+
+     public void send(DeviceMessage msg) throws IOException {
+diff --git a/server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java b/server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java
+index db75aec..8e72fe9 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java
++++ b/server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java
+@@ -21,6 +21,7 @@ public final class DesktopConnection implements Closeable {
+
+     private final LocalSocket videoSocket;
+     private final FileDescriptor videoFd;
++    private LocalSocket[] extraVideo = new LocalSocket[0];
+
+     private final LocalSocket audioSocket;
+     private final FileDescriptor audioFd;
+@@ -125,7 +126,42 @@ public final class DesktopConnection implements Closeable {
+         return controlSocket;
+     }
+
++    // Extra sockets follow all standard connections on the same ADB reverse mapping.
++    public FileDescriptor[] openVideoLanes(int scid, int count) throws IOException {
++        LocalSocket[] extras = new LocalSocket[count - 1];
++        FileDescriptor[] lanes = new FileDescriptor[count];
++        lanes[0] = videoFd;
++        try {
++            for (int i = 0; i < extras.length; ++i) {
++                extras[i] = connect(getSocketName(scid));
++                lanes[i + 1] = extras[i].getFileDescriptor();
++            }
++            if (controlChannel != null) {
++                controlChannel.addInputs(extras);
++            }
++        } catch (IOException e) {
++            for (LocalSocket socket : extras) {
++                if (socket != null) {
++                    try {
++                        socket.close();
++                    } catch (IOException cleanup) {
++                        e.addSuppressed(cleanup);
++                    }
++                }
++            }
++            throw e;
++        }
++        extraVideo = extras;
++        return lanes;
++    }
++
+     public void shutdown() throws IOException {
++        for (LocalSocket socket : extraVideo) {
++            if (socket != null) {
++                socket.shutdownInput();
++                socket.shutdownOutput();
++            }
++        }
+         if (videoSocket != null) {
+             videoSocket.shutdownInput();
+             videoSocket.shutdownOutput();
+@@ -141,6 +177,11 @@ public final class DesktopConnection implements Closeable {
+     }
+
+     public void close() throws IOException {
++        for (LocalSocket socket : extraVideo) {
++            if (socket != null) {
++                socket.close();
++            }
++        }
+         if (videoSocket != null) {
+             videoSocket.close();
+         }
+@@ -164,6 +205,10 @@ public final class DesktopConnection implements Closeable {
+         IO.writeFully(fd, buffer, 0, buffer.length);
+     }
+
++    public java.io.InputStream getVideoFeedback() throws IOException {
++        return videoSocket.getInputStream();
++    }
++
+     public FileDescriptor getVideoFd() {
+         return videoFd;
+     }
+diff --git a/server/src/main/java/com/genymobile/scrcpy/device/Streamer.java b/server/src/main/java/com/genymobile/scrcpy/device/Streamer.java
+index e793f67..276f439 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/device/Streamer.java
++++ b/server/src/main/java/com/genymobile/scrcpy/device/Streamer.java
+@@ -8,6 +8,7 @@ import android.media.MediaCodec;
+
+ import java.io.FileDescriptor;
+ import java.io.IOException;
++import java.io.InputStream;
+ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.util.Arrays;
+@@ -23,6 +24,37 @@ public final class Streamer {
+     private final boolean sendStreamMeta;
+     private final boolean sendFrameMeta;
+
++    private FileDescriptor[] lanes;
++    private int nextLane;
++    private ByteBuffer packet;
++    private InputStream feedback;
++    private int activeLanes;
++    private int feedbackTick;
++
++    public void enableFeedback(InputStream stream) {
++        feedback = stream;
++        activeLanes = 3;
++    }
++
++    // The primary video's return direction is independent of control. Never
++    // wait for feedback. A request changes only the NEXT packet's socket.
++    private void updateLanes() throws IOException {
++        if ((feedbackTick++ & 7) != 0 || feedback.available() == 0) {
++            return;
++        }
++        int count = feedback.read();
++        if (count < 2 || count > lanes.length) {
++            throw new IOException("Invalid video lane feedback");
++        }
++        activeLanes = count;
++    }
++
++    public void setVideoLanes(FileDescriptor[] lanes) {
++        this.lanes = lanes;
++        activeLanes = lanes.length;
++        packet = ByteBuffer.allocateDirect(256 * 1024);
++    }
++
+     private final ByteBuffer headerBuffer = ByteBuffer.allocate(12);
+
+     public Streamer(FileDescriptor fd, Codec codec, boolean sendCodecMeta, boolean sendFrameMeta) {
+@@ -74,11 +106,29 @@ public final class Streamer {
+             }
+         }
+
++        FileDescriptor output = fd;
++        if (lanes != null) {
++            output = lanes[nextLane];
++            if (feedback != null) {
++                updateLanes();
++            }
++            nextLane = (nextLane + 1) % activeLanes;
++        }
+         if (sendFrameMeta) {
+-            writeFrameMeta(fd, buffer.remaining(), pts, config, keyFrame);
++            prepareFrameMeta(buffer.remaining(), pts, config, keyFrame);
++            // Avoid a separate ADB round trip for a 12-byte header. Keep the
++            // large keyframe path bounded, even for a desktop-sized screen.
++            if (packet != null && buffer.remaining() <= packet.capacity() - 12) {
++                packet.clear();
++                packet.put(headerBuffer);
++                packet.put(buffer);
++                packet.flip();
++                IO.writeFully(output, packet);
++                return;
++            }
++            IO.writeFully(output, headerBuffer);
+         }
+-
+-        IO.writeFully(fd, buffer);
++        IO.writeFully(output, buffer);
+     }
+
+     public void writePacket(ByteBuffer codecBuffer, MediaCodec.BufferInfo bufferInfo) throws IOException {
+@@ -96,15 +146,20 @@ public final class Streamer {
+             if (isClientResize) {
+                 flags |= 1;
+             }
++            // A session marker precedes the next packet on its own lane.
++            // It never advances the cursor, including on orientation changes.
++            if (lanes != null) {
++                flags |= (feedback == null ? 0x00415000 : 0x00415100) | (lanes.length << 1);
++            }
+             headerBuffer.putInt(flags);
+             headerBuffer.putInt(width);
+             headerBuffer.putInt(height);
+             headerBuffer.flip();
+-            IO.writeFully(fd, headerBuffer);
++            IO.writeFully(lanes == null ? fd : lanes[nextLane], headerBuffer);
+         }
+     }
+
+-    private void writeFrameMeta(FileDescriptor fd, int packetSize, long pts, boolean config, boolean keyFrame) throws IOException {
++    private void prepareFrameMeta(int packetSize, long pts, boolean config, boolean keyFrame) {
+         headerBuffer.clear();
+
+         long ptsAndFlags;
+@@ -118,9 +173,10 @@ public final class Streamer {
+         }
+
+         headerBuffer.putLong(ptsAndFlags);
+-        headerBuffer.putInt(packetSize);
++        // Two high length bits advertise the active count minus one. The
++        // receiver follows this cursor even if feedback crossed a rotation.
++        headerBuffer.putInt(feedback == null ? packetSize : packetSize | ((activeLanes - 1) << 30));
+         headerBuffer.flip();
+-        IO.writeFully(fd, headerBuffer);
+     }
+
+     private static void fixOpusConfigPacket(ByteBuffer buffer) throws IOException {
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+index 539681b..3f7ebee 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+@@ -41,6 +41,11 @@ public class SurfaceEncoder implements AsyncProcessor {
+     private final String encoderName;
+     private final List<CodecOption> codecOptions;
+     private final int videoBitRate;
++    private final boolean wireless;
++    private final boolean videoStats;
++    private long frameAgeUs;
++    private long writeUs;
++    private int samples;
+     private final int maxSize;
+     private final float maxFps;
+     private final boolean downsizeOnError;
+@@ -61,6 +66,8 @@ public class SurfaceEncoder implements AsyncProcessor {
+         this.capture = capture;
+         this.streamer = streamer;
+         this.videoBitRate = options.getVideoBitRate();
++        wireless = options.getVideoLanes() > 1;
++        videoStats = options.getVideoStats();
+         this.maxSize = options.getMaxSize();
+         this.maxFps = options.getMaxFps();
+         this.codecOptions = options.getVideoCodecOptions();
+@@ -75,6 +82,20 @@ public class SurfaceEncoder implements AsyncProcessor {
+         MediaCodec mediaCodec = createMediaCodec(codec, encoderName);
+         MediaFormat format = createFormat(codec.getMimeType(), videoBitRate, maxFps, codecOptions);
+
++        // Keep motion bursts close to the requested rate on wireless links.
++        boolean cbr = false;
++        if (wireless) {
++            try {
++                MediaCodecInfo.EncoderCapabilities encoder = mediaCodec.getCodecInfo().getCapabilitiesForType(codec.getMimeType()).getEncoderCapabilities();
++                cbr = encoder != null && encoder.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
++            } catch (IllegalArgumentException ignored) {
++                // Some vendor codecs cannot report capabilities.
++            }
++        }
++        if (cbr) {
++            format.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
++        }
++
+         MediaCodecInfo.VideoCapabilities caps;
+         int alignment;
+         if (ignoreVideoEncoderConstraints) {
+@@ -124,7 +145,20 @@ public class SurfaceEncoder implements AsyncProcessor {
+                 boolean mediaCodecStarted = false;
+                 boolean captureStarted = false;
+                 try {
+-                    mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++                    try {
++                        mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++                    } catch (IllegalArgumentException | IllegalStateException e) {
++                        if (!cbr) {
++                            throw e;
++                        }
++                        // An advertised CBR mode may reject this resolution.
++                        cbr = false;
++                        mediaCodec.reset();
++                        format = createFormat(codec.getMimeType(), videoBitRate, maxFps, codecOptions);
++                        format.setInteger(MediaFormat.KEY_WIDTH, size.getWidth());
++                        format.setInteger(MediaFormat.KEY_HEIGHT, size.getHeight());
++                        mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++                    }
+                     surface = mediaCodec.createInputSurface();
+
+                     capture.start(surface);
+@@ -267,7 +301,21 @@ public class SurfaceEncoder implements AsyncProcessor {
+                     }
+
+                     ByteBuffer codecBuffer = codec.getOutputBuffer(outputBufferId);
++                    long readyUs = videoStats ? System.nanoTime() / 1000 : 0;
+                     streamer.writePacket(codecBuffer, bufferInfo);
++                    if (videoStats && (bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
++                        // Some encoders return stream-relative PTS. Reject a
++                        // mismatched time base instead of logging bogus ages.
++                        long age = readyUs - bufferInfo.presentationTimeUs;
++                        if (age >= 0 && age < 1000000) {
++                            frameAgeUs += age;
++                            writeUs += System.nanoTime() / 1000 - readyUs;
++                            if (++samples == 120) {
++                                Ln.i("APM_VIDEO age_us=" + frameAgeUs / samples + " write_us=" + writeUs / samples);
++                                frameAgeUs = writeUs = samples = 0;
++                            }
++                        }
++                    }
+                 }
+             } finally {
+                 if (outputBufferId >= 0) {

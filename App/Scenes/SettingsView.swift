@@ -131,8 +131,8 @@ private struct LanguageSection: View {
 private struct MirrorSettings: View {
   @AppStorage("mirror.showSoftwareKeyboard") private var showSoftwareKeyboard = false
   @AppStorage("mirror.codec") private var codec = "h265"
-  @AppStorage("mirror.bitrate") private var bitrate = 8
-  @AppStorage("mirror.maxFps") private var maxFps = 60
+  @AppStorage("mirror.bitrate") private var bitrate = ScrcpyOptions.defaultMbps
+  @AppStorage("mirror.maxFps") private var maxFps = ScrcpyOptions.defaultFPS
   @AppStorage("mirror.clipboardSync") private var clipboardSync = true
   @AppStorage("mirror.audioOutput") private var audioOutput = "mac"  // "mac" | "phone" | "none"
 

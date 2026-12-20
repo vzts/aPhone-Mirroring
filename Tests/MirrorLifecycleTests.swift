@@ -10,7 +10,7 @@ import os
 /// Model only the services used during launch. The loopback listener receives
 /// the real adb requests and connects back to the port chosen by the launcher.
 private final class TestPhone: Sendable {
-  enum Response { case stream, silent, failure, smallerVideo }
+  enum Response { case stream, wireless, silent, failure, smallerVideo }
   struct State {
     var jar = ""
     var sessionID = ""
@@ -57,11 +57,23 @@ private final class TestPhone: Sendable {
       }
       let video = try connectVideo(port: setup.port)
       defer { close(video.socket) }
-      if response == .stream || response == .smallerVideo {
+      var extra = [TestTransport]()
+      defer { for lane in extra { close(lane.socket) } }
+      if response == .wireless {
+        XCTAssertTrue(command.contains("'video_lanes=4'"))
+        for _ in 0..<3 { extra.append(try connectVideo(port: setup.port)) }
+      }
+      if response == .stream || response == .smallerVideo || response == .wireless {
         try client.write(Data("[server] INFO: New display: 1920x1080/180 (id=17)\r\n".utf8))
         try video.write(Data("Phone".utf8) + Data(count: 59) + Data("h265".utf8))
         let size: [UInt8] = response == .smallerVideo ? [0, 0, 5, 0, 0, 0, 2, 208] : [0, 0, 7, 128, 0, 0, 4, 56]
-        try video.write(Data([0x80, 0, 0, 0] + size))
+        let flags: [UInt8] = response == .wireless ? [0x80, 0x41, 0x50, 8] : [0x80, 0, 0, 0]
+        try video.write(Data(flags + size))
+        if command.contains("'video_lanes=4'") {
+          for (index, lane) in ([video] + extra).enumerated() {
+            try lane.write(Data(count: 11) + Data([1, UInt8(index)]))
+          }
+        }
       }
       state.withLock { $0.shellStarted = true }
       var fd = pollfd(fd: client.socket, events: Int16(POLLIN), revents: 0)
@@ -98,6 +110,22 @@ private final class TestPhone: Sendable {
 }
 
 final class MirrorLifecycleTests: XCTestCase {
+  func testPanelChecksStayFrequentAcrossFoldAndPreserveFallback() throws {
+    let inner = DisplayInfo(id: 0, width: 1800, height: 2200, state: .doze, isInternal: true)
+    let cover = DisplayInfo(id: 5, width: 900, height: 1800, state: .on, isInternal: true)
+    XCTAssertNil(MirrorPanel(displays: []))
+    XCTAssertFalse(try XCTUnwrap(MirrorPanel(displays: [inner])).needsFrequentChecks)
+    var panel = try XCTUnwrap(MirrorPanel(displays: [inner, cover]))
+    XCTAssertEqual(panel.displayID, 5)
+    XCTAssertTrue(panel.needsFrequentChecks)
+    XCTAssertTrue(panel.fallbackToDefault(missing: 5))
+    XCTAssertEqual(MirrorPanel(displays: [cover], previous: panel)?.displayID, 0)
+    XCTAssertEqual(MirrorPanel(displays: [cover], previous: panel, force: true)?.displayID, 5)
+    let unfolded = try XCTUnwrap(MirrorPanel(displays: [inner], previous: panel))
+    XCTAssertTrue(unfolded.needsFrequentChecks)
+    XCTAssertEqual(unfolded.observed, inner)
+  }
+
   func testMissingFoldableDisplayFallsBackOnceUntilLayoutChanges() {
     let cover = DisplayInfo(id: 5, width: 900, height: 1800, state: .on, isInternal: true)
     var panel = MirrorPanel(cover)
@@ -160,6 +188,27 @@ final class MirrorLifecycleTests: XCTestCase {
       await session.mirrorSession.stop()
       XCTAssertEqual(phone.snapshot.codecs, limited ? ["h265"] : ["h265", "h264", "h265"])
       XCTAssertEqual(phone.snapshot.removedTunnels, phone.snapshot.codecs.count)
+    }
+  }
+
+  @MainActor
+  func testWirelessLaunchWithPatchedAndStockServerHeaders() async throws {
+    for response in [TestPhone.Response.wireless, .stream] {
+      let phone = TestPhone(response)
+      let launcher = try launcher(for: phone)
+      var requested = options
+      requested.wirelessVideo = true
+      let sockets = try await launcher.launch(requested)
+      let count = response == .wireless ? 4 : 1
+      XCTAssertEqual(sockets.videoLaneCount, count)
+      let stream = sockets.makeVideoStream()
+      for index in 0..<count {
+        let frame = try await stream.nextFrame()
+        XCTAssertEqual(frame.payload, Data([UInt8(index)]))
+      }
+      await launcher.stop()
+      XCTAssertEqual(phone.snapshot.removedTunnels, 1)
+      XCTAssertEqual(phone.snapshot.removedFiles, 0)
     }
   }
 

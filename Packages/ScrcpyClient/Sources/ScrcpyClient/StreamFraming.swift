@@ -27,7 +27,7 @@ extension NWConnection {
     }
   }
 
-  func readMediaFrame(video: Bool) async throws -> MediaFrame {
+  func readMediaFrame(video: Bool, adaptive: Bool = false, onSession: (@Sendable () -> Void)? = nil) async throws -> MediaFrame {
     try await withTaskCancellationHandler {
       while true {
         try Task.checkCancellation()
@@ -37,15 +37,21 @@ extension NWConnection {
           // Rotation and resize start a new video session. Decoded frames
           // carry the new size. Audio does not have session packets.
           guard video else { throw DroidMirroringError.scrcpyProtocol("unexpected audio session packet") }
+          onSession?()
           continue
         }
-        let size: UInt32 = header.bigEndian(at: 8)
+        let field: UInt32 = header.bigEndian(at: 8)
+        let size = adaptive ? field & 0x3fff_ffff : field
+        let count = adaptive ? Int(field >> 30) + 1 : nil
+        if count == 1 { throw DroidMirroringError.scrcpyProtocol("invalid adaptive lane count") }
         guard size <= (video ? 64 : 1) * 1024 * 1024 else {
           throw DroidMirroringError.scrcpyProtocol("oversized media frame: \(size)")
         }
         let payload = try await readExactly(Int(size))
-        return MediaFrame(pts: flags & MediaFrame.ptsMask, isConfig: flags & MediaFrame.configFlag != 0,
+        var frame = MediaFrame(pts: flags & MediaFrame.ptsMask, isConfig: flags & MediaFrame.configFlag != 0,
                           isKeyframe: flags & MediaFrame.keyFrameFlag != 0, payload: payload)
+        frame.activeLanes = count
+        return frame
       }
     } onCancel: {
       self.cancel()
@@ -65,6 +71,7 @@ public struct MediaFrame: Sendable {
   public let isConfig: Bool
   public let isKeyframe: Bool
   public let payload: Data
+  public internal(set) var activeLanes: Int?
 
   public init(pts: UInt64, isConfig: Bool, isKeyframe: Bool, payload: Data) {
     self.pts = pts

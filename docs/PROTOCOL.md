@@ -1,7 +1,8 @@
 # Wire protocols
 
 This describes the protocols implemented by this checkout. The bundled server
-is scrcpy 5.0.1 with the [timed touch patch](../Helpers/TimedTouch/controller.patch).
+is scrcpy 5.0.1 with patches for [touch timing](../Helpers/TimedTouch/controller.patch)
+and [wireless transport](../Helpers/WirelessVideo/server.patch).
 The release, revision and hashes are in [versions.env](../scripts/versions.env).
 Use [StreamTests](../Packages/ScrcpyClient/Tests/ScrcpyClientTests/StreamTests.swift)
 and [MirrorLifecycleTests](../Tests/MirrorLifecycleTests.swift) as byte-level examples.
@@ -70,7 +71,8 @@ The Java server parses it as a signed integer.
    output. A new desktop reports its own ID in `New display: WxH/DPI (id=N)`.
 5. Accept video, optional audio and optional control in that order. With audio
    disabled the second connection is control. Launch waits for the first
-   video session packet before handing the sockets to the caller.
+   video session packet, then accepts any extra wireless sockets on the same
+   reverse mapping before handing the sockets to the caller.
 6. On stop, close the streams, listener and shell and remove this session's
    reverse mapping. The server unlinks its jar during normal startup. The
    launcher removes it if startup fails.
@@ -91,6 +93,32 @@ first video session starts with **80 bytes**. There is no dummy byte.
 The first 68 bytes appear only once. A 12-byte session packet can appear
 again after a resize or rotation. A high bit set in the first byte identifies
 that packet. Its final eight bytes are dimensions. No media payload follows.
+
+The default video target is 4 Mbps at up to 60 fps at native resolution.
+On Wi-Fi at 30 fps or above (or uncapped), the client requests
+`video_lanes=4 adaptive_video=true`. The bundled server requests constant
+bitrate when supported. USB and low-data mode omit both options.
+
+* An ordinary session header selects a single video socket. The server also
+  uses this format if it cannot open the extra sockets during setup.
+* Fixed multi-socket sessions use `0x80415000 | (count << 1) | clientResize`.
+* Adaptive sessions use `0x80415100 | (4 << 1) | clientResize`. The server
+  starts with three active video sockets. Only in this mode, the top two
+  bits of each video payload length hold the active count minus one.
+  The remaining 30 bits encode the byte length.
+
+The encoder sends complete packets starting on socket zero. After each
+packet, including codec configuration, both ends advance to
+`(index + 1) % activeCount` using the count on that packet. A session header
+shares the next packet's socket and never advances or resets the cursor.
+The client can request 2, 3 or 4 active sockets with one byte sent back on
+the primary video socket. The server checks for feedback every eight packets.
+The client follows the advertised count even while a request is in flight.
+
+Control uses an independent fixed rotation through the original control socket
+and **all** extra sockets, regardless of the active video count. Device messages
+stay on the original control socket. All sockets share one ADB reverse mapping.
+A socket failure after negotiation ends the session to preserve packet order.
 
 For a normal frame, [StreamFraming](../Packages/ScrcpyClient/Sources/ScrcpyClient/StreamFraming.swift)
 reads an eight-byte timestamp and flags, a four-byte payload length, then

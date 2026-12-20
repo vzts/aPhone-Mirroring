@@ -54,21 +54,33 @@ Quitting waits for pending restores, file operations and recording finalization.
 
 ### Mirror
 
-1. `ADBClient.pickActiveDisplay` ranks physical panels. The coordinator
+1. `DisplayInfo.preferred(in:)` ranks physical panels. The coordinator
    opens a window and prepares the phone keyboard.
 2. `MirrorLaunchPlan` selects H.265 or H.264, audio and encoder fallbacks.
    Low data mode limits resolution, bitrate and FPS at the source.
 3. `ScrcpyServerLauncher` uploads a session-specific jar, binds a listener on
    loopback, adds a reverse mapping and runs the server over an adb shell.
    It hands off the sockets after validating the initial video session.
+   On Wi-Fi the bundled server can distribute successive frames over two
+   to four [ADB streams](PROTOCOL.md#4-video) within the same reverse tunnel.
+   The client reads in encoder order and compares arrival intervals with
+   encoder timestamps. A bursty 60-sample window can add one stream. Three
+   calm windows can retire one from video transmission.
 4. `MirrorSession` starts independent media tasks. VideoToolbox decodes
-   video into pixel buffers that `MetalFrameRenderer` presents. Audio
+   video into pixel buffers that `MetalFrameRenderer` presents. During
+   wireless motion, the renderer uses the phone's timestamps to space out
+   early frames by up to 8 ms when arrival intervals vary. Pointer input
+   flushes the pending picture and caps this delay at 2 ms for 150 ms.
+   The renderer keeps one pending picture and presents late frames
+   immediately. Recording receives every decoded frame. Audio
    uses `AudioRenderer` and AVAudioEngine. The window can capture a PNG or
    record H.264 video through `WindowCapture`.
-5. Each second the coordinator checks the display ID, dimensions and rotation.
-   A change restarts the stream in the same window. If the server rejects a
-   panel, the default display remains selected until the layout changes or
-   the user refreshes with ⌘R.
+5. A new video session header triggers a panel check. When the encoder
+   has already rotated on the same panel, the window keeps the stream.
+   The fallback check runs every eight seconds on a single default panel
+   and every second for unknown or multiple panels. A switch of physical
+   panel restarts the stream. If the server rejects a panel, the default
+   display remains selected until the layout changes or the user presses ⌘R.
 6. An unrecoverable stream first retries with increasing delays. Both window
    types stop retrying after repeated failures and offer manual Retry.
 
@@ -76,7 +88,9 @@ Quitting waits for pending restores, file operations and recording finalization.
 
 `MirrorEventView` translates keyboard, pointer and trackpad input.
 `ControlSocketWriter` submits complete messages in input order.
-`DeviceMessageReader` consumes replies on the same full-duplex socket.
+Wireless sessions can use the return direction of all extra video
+sockets for input. Both ends cycle through the sockets in the same order.
+`DeviceMessageReader` consumes replies on the original control socket.
 
 With clipboard sharing enabled, `ClipboardBridge` observes the main mirror's
 Mac pasteboard every half second. Desktop windows send explicit paste commands.

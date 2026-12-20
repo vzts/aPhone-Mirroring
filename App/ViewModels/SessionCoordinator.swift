@@ -17,7 +17,7 @@ private let log = Logger(subsystem: "io.github.vzts.aphonemirroring", category: 
 ///   1. User picks a device → `startMirror`
 ///   2. We pick the largest active physical display (folded outer / unfolded inner)
 ///      and launch a scrcpy session pinned to its display_id
-///   3. A one-second poll watches for fold/unfold; on change we tear the session down and
+///   3. Video session events and a fallback display check detect changes. On a panel switch,
 ///      relaunch on the new display_id. The mirror window stays open and just
 ///      re-receives the new size via `onDimensionsChanged` → auto-resize.
 @MainActor
@@ -351,9 +351,9 @@ final class SessionCoordinator: ObservableObject {
     }
     await closingMirrors[id]?.value
     guard startingMirrors[device.id] == launch, !shuttingDown, phoneKey(device.id) == id else { return }
-    let pick = try? await adb.pickActiveDisplay(serial: device.id)
+    let displays = try? await adb.physicalDisplays(serial: device.id)
     guard startingMirrors[device.id] == launch, lastOnlineSerials.contains(device.id) else { return }
-    activePanel[device.id] = pick.map(MirrorPanel.init)
+    activePanel[device.id] = MirrorPanel(displays: displays ?? [])
     do {
       let c = try makeMirrorWindow(for: device)
       try await launchWithFallbacks(for: device, into: c)
@@ -378,12 +378,14 @@ final class SessionCoordinator: ObservableObject {
       alert.messageText = String(localized: "Couldn't start mirroring")
       alert.informativeText = detailMsg
       alert.addButton(withTitle: String(localized: "OK"))
-      // A sheet, not runModal: a modal loop would stall auto-mirroring and
-      // every other phone until someone clicks OK.
-      if let window = connectController?.window, window.isVisible {
+      // A second device can fail while the first is streaming. Keep the
+      // error on Connect so its modal loop cannot stall input or shutdown.
+      if connectController == nil {
+        connectBaseline = mirrorWindows.isEmpty ? nil : lastOnlineSerials
+        presentConnectWindow(userInitiated: false)
+      }
+      if let window = connectController?.window {
         alert.beginSheetModal(for: window, completionHandler: nil)
-      } else {
-        alert.runModal()
       }
     }
   }
@@ -391,7 +393,7 @@ final class SessionCoordinator: ObservableObject {
   /// One place that creates, registers, and shows a Mirror window, so every
   /// path gets the same close handling and hands off from the Connect window.
   private func makeMirrorWindow(for device: Device) throws -> MirrorWindowController {
-    let c = try MirrorWindowController(deviceName: device.displayName)
+    let c = try MirrorWindowController(deviceName: device.displayName, wireless: device.transport == .wifi)
     c.deviceSerial = device.id
     c.eventView.keyboardLanguage = keyboardLanguage(for: device.id)
     mirrorWindows[device.id] = c
@@ -512,7 +514,8 @@ final class SessionCoordinator: ObservableObject {
     let controller: FusionAppWindowController
     do {
       let resources = try ResourceLocator.scrcpyResources()
-      controller = try FusionAppWindowController(appLabel: String(localized: "Desktop — \(device.displayName)"))
+      controller = try FusionAppWindowController(appLabel: String(localized: "Desktop — \(device.displayName)"),
+                                                 wireless: device.transport == .wifi)
       controller.eventView.keyboardLanguage = keyboardLanguage(for: serial)
       let renderer = controller.renderer
       var activated = false
@@ -525,7 +528,7 @@ final class SessionCoordinator: ObservableObject {
           activated = true
         }
         try Task.checkCancellation()
-        let attempts = await self.desktopAttempts(for: serial, display: display)
+        let attempts = await self.desktopAttempts(for: device, display: display)
         let launcher = FusionLauncher(adb: self.adb, scrcpyResources: resources)
         let session = try await launcher.openDesktop(serial: serial, attempts: attempts) { pixelBuffer, pts in
           renderer.render(pixelBuffer: pixelBuffer, pts: pts)
@@ -553,7 +556,8 @@ final class SessionCoordinator: ObservableObject {
   /// Same quality settings and data saving as the Mirror window. H.265 first
   /// (a desktop has many more pixels than a phone screen), H.264 if the phone
   /// can't encode it or this Mac can't decode it in hardware.
-  private func desktopAttempts(for serial: String, display: DesktopDisplay) async -> [ScrcpyOptions] {
+  private func desktopAttempts(for device: Device, display: DesktopDisplay) async -> [ScrcpyOptions] {
+    let serial = device.id
     let settings = Self.videoSettings
     let codecs: [String]
     if settings.codec == "h264" || !VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) {
@@ -575,6 +579,7 @@ final class SessionCoordinator: ObservableObject {
         // the desktop being typed in rather than on the phone's own screen.
         displayImePolicy: "local"
       )
+      options.wirelessVideo = device.transport == .wifi
       if limit { options.applyLowDataMode() }
       return options
     }
@@ -620,10 +625,10 @@ final class SessionCoordinator: ObservableObject {
 
   private static var videoSettings: (codec: String, bitrate: Int, fps: Int) {
     let defaults = UserDefaults.standard
-    let mbps = defaults.object(forKey: "mirror.bitrate") as? Int ?? 8
-    let fps = defaults.object(forKey: "mirror.maxFps") as? Int ?? 60
+    let mbps = defaults.object(forKey: "mirror.bitrate") as? Int ?? ScrcpyOptions.defaultMbps
+    let fps = defaults.object(forKey: "mirror.maxFps") as? Int ?? ScrcpyOptions.defaultFPS
     let codec = defaults.string(forKey: "mirror.codec") == "h264" ? "h264" : "h265"
-    return (codec, min(24, max(1, mbps)) * 1_000_000, [30, 60, 90, 120].contains(fps) ? fps : 60)
+    return (codec, min(24, max(1, mbps)) * 1_000_000, [30, 60, 90, 120].contains(fps) ? fps : ScrcpyOptions.defaultFPS)
   }
 
   /// What scrcpy-server sets `screen_off_timeout` to while mirroring. Not 30
@@ -654,6 +659,7 @@ final class SessionCoordinator: ObservableObject {
                                   videoCodec: settings.codec, audioEnabled: audioOutput == "mac",
                                   displayId: activePanel[serial]?.displayID ?? 0,
                                   screenOffTimeoutMs: Self.keepAwakeScreenOffTimeoutMs)
+    requested.wirelessVideo = device.transport == .wifi
     if limit { requested.applyLowDataMode() }
     var plan = MirrorLaunchPlan(requested: requested, remembered: fallbackVideo[serial])
     var lastError: Error?
@@ -937,15 +943,27 @@ final class SessionCoordinator: ObservableObject {
 
   private func startActiveDisplayPolling(for device: Device) {
     pollTasks[device.id]?.cancel()
-    log.notice("starting display poll")
+    guard let session = mirrorWindows[device.id]?.session else { return }
+    let (events, signals) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(2))
+    session.onVideoSession = { signals.yield(true) }
     pollTasks[device.id] = Task { [weak self] in
-      guard let self else { return }
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(1))
-        guard !Task.isCancelled else { return }
-        await self.checkActiveDisplay(for: device)
+      // Keep checking the cellular data policy independently. Recheck the
+      // physical panel periodically for folds that send no session header.
+      let timer = Task {
+        while !Task.isCancelled {
+          do { try await Task.sleep(for: .seconds(1)) } catch { return }
+          signals.yield(false)
+        }
       }
-      log.notice("poll task ended")
+      defer { timer.cancel(); signals.finish() }
+      var nextPanelCheck = ContinuousClock.now.advanced(by: .seconds(8))
+      for await reconfigured in events {
+        guard let self, !Task.isCancelled else { break }
+        let inspect = reconfigured || self.activePanel[device.id]?.needsFrequentChecks != false
+          || ContinuousClock.now >= nextPanelCheck
+        if inspect { nextPanelCheck = ContinuousClock.now.advanced(by: .seconds(8)) }
+        await self.checkActiveDisplay(for: device, inspectPanel: inspect, reconfigured: reconfigured)
+      }
     }
   }
 
@@ -956,7 +974,8 @@ final class SessionCoordinator: ObservableObject {
     await checkActiveDisplay(for: device, force: true)
   }
 
-  private func checkActiveDisplay(for device: Device, force: Bool = false) async {
+  private func checkActiveDisplay(for device: Device, force: Bool = false,
+                                  inspectPanel: Bool = true, reconfigured: Bool = false) async {
     guard let controller = mirrorWindows[device.id] else { return }
     // Reuse the display poll so network changes and display changes cannot
     // independently restart the same encoder. Toggle changes use this path too.
@@ -972,18 +991,24 @@ final class SessionCoordinator: ObservableObject {
         return
       }
     }
-    let pick: DisplayInfo
+    guard inspectPanel else { return }
+    let displays: [DisplayInfo]
     do {
-      guard let active = try await adb.pickActiveDisplay(serial: device.id) else { return }
-      pick = active
+      displays = try await adb.physicalDisplays(serial: device.id)
     } catch {
       if !Task.isCancelled { log.error("display poll: \(error)") }
       return
     }
     guard !Task.isCancelled, mirrorWindows[device.id] === controller else { return }
-    guard force || activePanel[device.id]?.matches(pick) != true else { return }
+    let previous = activePanel[device.id]
+    guard let selection = MirrorPanel(displays: displays, previous: previous, force: force) else { return }
+    let pick = selection.observed
+    activePanel[device.id] = selection
+    guard force || previous?.matches(pick) != true else { return }
+    // The encoder has already adapted to this rotation. A physical panel
+    // switch still needs a new capture target. Manual refresh always restarts.
+    if reconfigured, !force, previous?.displayID == pick.id { return }
     log.notice("PANEL CHANGED -> id=\(pick.id) \(pick.width)x\(pick.height) rot=\(pick.rotation)")
-    activePanel[device.id] = MirrorPanel(pick)
     // Starting the replacement poll cancels this task. Keep the launch
     // independent, including any retries it needs.
     Task {

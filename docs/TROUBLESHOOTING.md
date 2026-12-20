@@ -75,7 +75,9 @@ explicit online serial. See the [smoke test commands](BUILDING.md#optional-devic
 
 ## Mirror window doesn't change shape on fold/unfold
 
-Try **⌘R**. `SessionCoordinator` normally checks the panel every second.
+Try **⌘R**. The coordinator checks the panel on video session changes.
+It also checks every second for known foldables and every eight seconds
+when the only panel seen so far is the default display.
 `DisplayInfo` reads a small `cmd display get-displays` summary before
 falling back to filtered window and display dumps. Collect the display ID,
 dimensions, state, type and rotation if the selected panel looks wrong.

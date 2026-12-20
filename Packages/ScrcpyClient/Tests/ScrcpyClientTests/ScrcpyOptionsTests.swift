@@ -5,12 +5,26 @@ final class ScrcpyOptionsTests: XCTestCase {
   func test_serverArgs_default() {
     let args = ScrcpyOptions().serverArgs(scid: "abc12345")
     XCTAssertTrue(args.contains("scid=abc12345"))
+    XCTAssertTrue(args.contains("video_bit_rate=4000000"))
+    XCTAssertTrue(args.contains("max_fps=60"))
+    XCTAssertFalse(args.contains(where: { $0.hasPrefix("video_lanes=") }))
     XCTAssertTrue(args.contains("video_codec=h265"))
     XCTAssertTrue(args.contains("audio=true"))
     XCTAssertTrue(args.contains("control=true"))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("max_size=") }))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("new_display=") }))
     XCTAssertFalse(args.contains(where: { $0.hasPrefix("video_encoder=") }))
+  }
+
+  func testWirelessLanesFollowEffectiveFrameRate() {
+    var options = ScrcpyOptions()
+    options.wirelessVideo = true
+    for fps in [0, 30, 60, 90, 120] {
+      options.maxFps = fps
+      XCTAssertTrue(options.serverArgs(scid: "12345678").contains("video_lanes=4"))
+    }
+    options.applyLowDataMode()
+    XCTAssertFalse(options.serverArgs(scid: "12345678").contains(where: { $0.hasPrefix("video_lanes=") }))
   }
 
   func test_serverArgs_softwareEncoder() {

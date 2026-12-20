@@ -20,6 +20,20 @@ struct MirrorPanel {
   let observed: DisplayInfo
   private(set) var displayID: Int
 
+  // Some foldables temporarily hide their inactive display. Keep the fast
+  // check once we have seen a second panel or a nondefault internal ID.
+  private var multiple = false
+  var needsFrequentChecks: Bool { multiple || observed.id != 0 }
+
+  init?(displays: [DisplayInfo], previous: MirrorPanel? = nil, force: Bool = false) {
+    guard let panel = DisplayInfo.preferred(in: displays) else { return nil }
+    self.init(panel)
+    multiple = displays.count > 1 || previous?.needsFrequentChecks == true
+    if !force, let previous, previous.matches(panel) {
+      displayID = previous.displayID
+    }
+  }
+
   init(_ panel: DisplayInfo) {
     observed = panel
     displayID = panel.id

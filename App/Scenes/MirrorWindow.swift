@@ -91,10 +91,11 @@ final class MirrorWindowController: NSWindowController, NSWindowDelegate {
   private var debugDropObserver: NSObjectProtocol?
   #endif
 
-  init(deviceName: String) throws {
-    let renderer = try MetalFrameRenderer()
+  init(deviceName: String, wireless: Bool = false) throws {
+    let renderer = try MetalFrameRenderer(wireless: wireless)
     self.renderer = renderer
     self.eventView = MirrorEventView(layer: renderer.layer)
+    self.eventView.onPointerActivity = { [weak renderer] in renderer?.noteInteraction() }
     self.session = MirrorSession { pixelBuffer, pts in
       renderer.render(pixelBuffer: pixelBuffer, pts: pts)
     }

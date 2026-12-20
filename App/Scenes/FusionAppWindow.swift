@@ -47,10 +47,11 @@ final class FusionAppWindowController: NSWindowController, NSToolbarDelegate {
   /// than asked.
   private var encoderLongSide: Int?
 
-  init(appLabel: String) throws {
-    let renderer = try MetalFrameRenderer()
+  init(appLabel: String, wireless: Bool = false) throws {
+    let renderer = try MetalFrameRenderer(wireless: wireless)
     self.renderer = renderer
     self.eventView = MirrorEventView(layer: renderer.layer, desktop: true)
+    self.eventView.onPointerActivity = { [weak renderer] in renderer?.noteInteraction() }
     self.appLabel = appLabel
     self.capture = WindowCapture(renderer: renderer, source: appLabel)
 

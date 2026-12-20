@@ -94,9 +94,9 @@ resources with a fresh build. Neither check needs a signing key or a phone.
 
 To regenerate the wake-lock helper, omit `--check`. For APK signing and manual
 installation, see [Mac Input](../Helpers/MacInput/README.md). To reproduce the
-timed server, `./scripts/build-scrcpy-server.sh` downloads the pinned source,
+bundled server, `./scripts/build-scrcpy-server.sh` downloads the pinned source,
 checks the commit, applies [controller.patch](../Helpers/TimedTouch/controller.patch)
-and verifies the generated jar before replacing the bundled copy.
+and [server.patch](../Helpers/WirelessVideo/server.patch), then verifies the generated jar before replacing the bundled copy.
 
 ## Optional device and audio checks
 
@@ -130,6 +130,27 @@ APM_LIVE_DEVICE="$serial" APM_SCRCPY_JAR="$PWD/App/Resources/scrcpy-server.jar" 
   swift test --package-path Packages/FusionEngine --filter AudioCaptureLiveTests
 APM_LIVE_AUDIO=1 swift test --package-path Packages/MirrorEngine --filter AudioOutputLiveTests
 ```
+
+## Frame timing
+
+Quit the running app. Start the log stream in one terminal and launch a
+fresh instance in another.
+
+```sh
+/usr/bin/log stream --level info --predicate 'subsystem == "io.github.vzts.aphonemirroring" AND category == "frames"'
+```
+
+```sh
+APHONE_FRAME_STATS=1 "/Applications/aPhone Mirroring.app/Contents/MacOS/aPhone Mirroring"
+```
+
+During motion, each 120-sample Mac summary reports the median, 95th percentile
+and maximum in milliseconds. Arrival jitter compares consecutive arrival gaps
+with the corresponding phone timestamp gaps. It cannot measure absolute network
+delay. Compare it with decode time, decode-to-presentation time and presentation
+gaps. Android reports mean frame age at encoder output and socket write time in
+microseconds when timing data is valid. The frame logger records timing and lane
+counts only. Launch normally to leave these diagnostics off.
 
 ## Generated assets and cleanup
 

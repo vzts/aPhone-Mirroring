@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the project's timed server when present. Use the pinned upstream
+# Keep the project's patched server when present. Use the pinned upstream
 # release only when the server is missing or fails verification.
 set -euo pipefail
 
@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/versions.env"
 OUT="$(cd "$SCRIPT_DIR/.." && pwd)/App/Resources"
 JAR="scrcpy-server-v${SCRCPY_VERSION}.jar"
 : "${SCRCPY_SERVER_SHA256:?Pin the upstream server in versions.env}"
-: "${SCRCPY_TIMED_SHA256:?Pin the timed server in versions.env}"
+: "${SCRCPY_TIMED_SHA256:?Pin the patched server in versions.env}"
 
 mkdir -p "$OUT/Licenses"
 work="$(mktemp -d)"

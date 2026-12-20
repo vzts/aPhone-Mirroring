@@ -69,6 +69,7 @@ verify_bundle() {
     cmp "App/Resources/$file" "$resources/$file" || return 1
   done
   cmp Agent/aphone-mirroring/SKILL.md "$resources/aphone-mirroring/SKILL.md" || return 1
+  cmp Agent/aphone-mirroring/read-screen.sh "$resources/aphone-mirroring/read-screen.sh" || return 1
   test -d "$app/Contents/PlugIns/FileProviderExt.appex"
 }
 
@@ -91,6 +92,7 @@ test_discovery() {
 }
 
 step source-binaries verify_inputs
+step screen-reader bash scripts/test-screen-reader.sh
 step localized-strings python3 scripts/i18n/build.py --check
 step xcodegen xcodegen generate
 

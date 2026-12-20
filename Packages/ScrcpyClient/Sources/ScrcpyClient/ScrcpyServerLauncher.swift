@@ -11,6 +11,15 @@ public enum ScrcpyServerVersion {
 }
 
 public struct ScrcpyOptions: Sendable {
+  public static let defaultMbps = 4
+  public static let defaultFPS = 60
+  public static let frameStats = ProcessInfo.processInfo.environment["APHONE_FRAME_STATS"] == "1"
+
+  /// Pipeline pictures across independent ADB streams on a wireless connection.
+  /// The standard server ignores this extension and returns a normal session header.
+  public var wirelessVideo = false
+  var videoLanes: Int { wirelessVideo && (maxFps == 0 || maxFps >= 30) ? 4 : 1 }
+
   public var videoBitRate: Int        // bps
   public var maxFps: Int
   public var videoCodec: String       // "h264" | "h265"
@@ -30,8 +39,8 @@ public struct ScrcpyOptions: Sendable {
   public var screenOffTimeoutMs: Int
 
   public init(
-    videoBitRate: Int = 8_000_000,
-    maxFps: Int = 60,
+    videoBitRate: Int = ScrcpyOptions.defaultMbps * 1_000_000,
+    maxFps: Int = ScrcpyOptions.defaultFPS,
     videoCodec: String = "h265",
     videoEncoder: String? = nil,
     audioCodec: String = "opus",
@@ -85,6 +94,8 @@ public struct ScrcpyOptions: Sendable {
       "cleanup=true",
       "raw_stream=false",
     ]
+    if videoLanes > 1 { args += ["video_lanes=\(videoLanes)", "adaptive_video=true"] }
+    if Self.frameStats { args.append("video_stats=true") }
     if let encoder = videoEncoder { args.append("video_encoder=\(encoder)") }
     if maxSize > 0 { args.append("max_size=\(maxSize)") }
     if let nd = newDisplay { args.append("new_display=\(nd)") }
@@ -98,6 +109,15 @@ public struct ScrcpyOptions: Sendable {
 public actor ScrcpyServerLauncher {
   public struct Sockets: Sendable {
     public let video: NWConnection
+    private let extraVideo: [NWConnection]
+    public var videoLaneCount: Int { 1 + extraVideo.count }
+    public let adaptiveVideo: Bool
+    public func makeVideoStream(onSession: (@Sendable () -> Void)? = nil) -> VideoStream {
+      VideoStream(connection: video, additional: extraVideo, adaptive: adaptiveVideo, onSession: onSession)
+    }
+    public func makeControlWriter() -> ControlSocketWriter? {
+      control.map { ControlSocketWriter(connection: $0, additional: extraVideo) }
+    }
     public let audio: NWConnection?
     public let control: NWConnection?
     public let deviceName: String
@@ -106,6 +126,8 @@ public actor ScrcpyServerLauncher {
 
     public init(
       video: NWConnection,
+      extraVideo: [NWConnection] = [],
+      adaptiveVideo: Bool = false,
       audio: NWConnection?,
       control: NWConnection?,
       deviceName: String,
@@ -113,6 +135,8 @@ public actor ScrcpyServerLauncher {
       videoHeight: UInt32
     ) {
       self.video = video
+      self.extraVideo = extraVideo
+      self.adaptiveVideo = adaptiveVideo
       self.audio = audio
       self.control = control
       self.deviceName = deviceName
@@ -184,7 +208,7 @@ public actor ScrcpyServerLauncher {
     try Task.checkCancellation()
     serverMayNeedRemoval = true
     try await adb.push(localPath: resources.serverJar, remotePath: remoteJarPath, serial: serial, mode: 0o444)
-    let count = 1 + (options.audioEnabled ? 1 : 0) + (options.controlEnabled ? 1 : 0)
+    let count = options.videoLanes + (options.audioEnabled ? 1 : 0) + (options.controlEnabled ? 1 : 0)
     let acceptor = try SocketAcceptor(expected: count)
     self.acceptor = acceptor
     let port = try await acceptor.start()
@@ -199,6 +223,9 @@ public actor ScrcpyServerLauncher {
       let metadata = try await Self.readVideoMetadata(video, expectedCodec: options.videoCodec)
       sockets.append(video)
 
+      guard metadata.lanes == 1 || metadata.lanes == options.videoLanes else {
+        throw DroidMirroringError.scrcpyProtocol("unexpected video lane count")
+      }
       var audio: NWConnection?
       if options.audioEnabled {
         do {
@@ -216,10 +243,21 @@ public actor ScrcpyServerLauncher {
         sockets.append(socket)
         control = socket
       }
+      // Extra connections come after the standard video/audio/control set.
+      // Only a session header with our marker opts into round-robin delivery.
+      var extraVideo = [NWConnection]()
+      for _ in 1..<metadata.lanes {
+        let socket = try await acceptor.next()
+        sockets.append(socket)
+        extraVideo.append(socket)
+      }
+      // Stock servers do not open any extra sockets. Retire the listener now.
+      await acceptor.stop()
       try Task.checkCancellation()
       // The server's CleanUp process unlinks its own jar after startup.
       serverMayNeedRemoval = false
-      return Sockets(video: video, audio: audio, control: control, deviceName: metadata.deviceName,
+      return Sockets(video: video, extraVideo: extraVideo, adaptiveVideo: metadata.adaptive,
+                     audio: audio, control: control, deviceName: metadata.deviceName,
                      videoWidth: metadata.width, videoHeight: metadata.height)
     } catch {
       try Task.checkCancellation()
@@ -322,6 +360,12 @@ public actor ScrcpyServerLauncher {
     let line = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
     guard !line.isEmpty else { return }
     if line.contains("New display:") { reportedDisplayID = Self.displayID(in: [line]) ?? reportedDisplayID }
+    if ScrcpyOptions.frameStats, let fields = line.firstMatch(of: #/APM_VIDEO age_us=([0-9]{1,9}) write_us=([0-9]{1,9})$/#) {
+      let age = String(fields.1), write = String(fields.2)
+      Logger(subsystem: "io.github.vzts.aphonemirroring", category: "frames")
+        .info("Android mean capture-to-encoder-output us=\(age, privacy: .public) write us=\(write, privacy: .public)")
+      return
+    }
     // Keep diagnostics in memory for launch failure handling.
     serverLines.append(String(line.prefix(4096)))
     if serverLines.count > 60 { serverLines.removeFirst() }
@@ -353,6 +397,8 @@ public actor ScrcpyServerLauncher {
     let deviceName: String
     let width: UInt32
     let height: UInt32
+    let lanes: Int
+    let adaptive: Bool
   }
 
   /// A connected server can stall before producing its first session packet.
@@ -396,6 +442,12 @@ public actor ScrcpyServerLauncher {
           width <= UInt16.max, height <= UInt16.max else {
       throw DroidMirroringError.scrcpyProtocol("invalid video session packet")
     }
-    return VideoMetadata(deviceName: name, width: width, height: height)
+    let marker = flags & 0xffff_ff00
+    let adaptive = marker == 0x8041_5100
+    let lanes = adaptive || marker == 0x8041_5000 ? Int((flags & 0xfe) >> 1) : 1
+    guard (1...4).contains(lanes), !adaptive || lanes == 4 else {
+      throw DroidMirroringError.scrcpyProtocol("invalid video lane count")
+    }
+    return VideoMetadata(deviceName: name, width: width, height: height, lanes: lanes, adaptive: adaptive)
   }
 }

@@ -27,6 +27,64 @@ private func connect(to port: UInt16, sending bytes: Data = Data()) throws -> In
 }
 
 final class StreamTests: XCTestCase {
+  func testWirelessVideoKeepsConfigAndRotationInEncoderOrder() async throws {
+    let listener = try SocketAcceptor(expected: 3)
+    let port = try await listener.start()
+    let header = Data("Phone".utf8) + Data(count: 59) + Data("h265".utf8)
+    let session = Data([0x80, 0x41, 0x50, 6, 0, 0, 4, 56, 0, 0, 7, 128])
+    let rotate = Data([0x80, 0x41, 0x50, 7, 0, 0, 7, 128, 0, 0, 4, 56])
+    func packet(_ flags: UInt8, _ index: UInt8) -> Data {
+      Data([flags, 0, 0, 0, 0, 0, 0, index, 0, 0, 0, 1, index])
+    }
+    let first = try connect(to: port, sending: header + session + packet(0x40, 1) + rotate + packet(0x40, 4))
+    defer { close(first) }
+    let second = try connect(to: port, sending: packet(0x20, 2) + packet(0x20, 5))
+    defer { close(second) }
+    let third = try connect(to: port, sending: packet(0, 3) + packet(0, 6))
+    defer { close(third) }
+    let video = try await listener.next()
+    let info = try await ScrcpyServerLauncher.readVideoMetadata(video, expectedCodec: "h265")
+    XCTAssertEqual(info.lanes, 3)
+    let stream = try await VideoStream(connection: video, additional: [listener.next(), listener.next()])
+    for index in UInt8(1)...6 {
+      let frame = try await stream.nextFrame()
+      XCTAssertEqual(frame.payload, Data([index]))
+      XCTAssertEqual(frame.isConfig, index == 1 || index == 4)
+      XCTAssertEqual(frame.isKeyframe, index == 2 || index == 5)
+    }
+    do {
+      _ = try await stream.nextFrame()
+      XCTFail("Expected end of video")
+    } catch {}
+    await listener.stop()
+  }
+
+  func testWirelessControlPreservesOrderAcrossSynchronousAndAsyncWrites() async throws {
+    let listener = try SocketAcceptor(expected: 3)
+    let port = try await listener.start()
+    let peers = try (0..<3).map { _ in try connect(to: port) }
+    defer { for fd in peers { close(fd) } }
+    let writer = try await ControlSocketWriter(connection: listener.next(), additional: [listener.next(), listener.next()])
+    let messages = (0..<5).map { ControlMessage.keycode(Int32($0), action: .up) } + [.setScreenPowerMode(2)]
+    writer.enqueue(messages[0])
+    try await writer.send(messages[1])
+    writer.enqueue(messages[2])
+    try await writer.send(messages[3])
+    writer.enqueue(messages[4])
+    await writer.sendAndClose(messages[5])
+    writer.enqueue(.resetVideo())
+    for (index, fd) in peers.enumerated() {
+      var timeout = timeval(tv_sec: 2, tv_usec: 0)
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+      let expected = messages[index].serialize() + messages[index + 3].serialize()
+      var bytes = [UInt8](repeating: 0, count: expected.count + 1)
+      let count = recv(fd, &bytes, bytes.count, MSG_WAITALL)
+      XCTAssertEqual(count, expected.count)
+      XCTAssertEqual(Data(bytes.prefix(max(0, count))), expected)
+    }
+    await listener.stop()
+  }
+
   func testFinalControlWriteFollowsInputAndRejectsLateWrites() async throws {
     let listener = try SocketAcceptor(expected: 1)
     let port = try await listener.start()
@@ -162,7 +220,9 @@ final class StreamTests: XCTestCase {
   func testVideoHandshakeChecksCodecAndSession() async throws {
     let header = Data("Phone".utf8) + Data(count: 59) + Data("h265".utf8)
     let session = Data([0x80, 0, 0, 0, 0, 0, 4, 56, 0, 0, 7, 128])
-    for (codec, packet, accepted) in [("h265", session, true), ("h264", session, false), ("h265", Data(count: 12), false)] {
+    let invalidLanes = Data([0x80, 0x41, 0x50, 10]) + session.suffix(8)
+    for (codec, packet, accepted) in [("h265", session, true), ("h264", session, false), ("h265", Data(count: 12), false),
+                                      ("h265", invalidLanes, false)] {
       let listener = try SocketAcceptor(expected: 1)
       let port = try await listener.start()
       let fd = try connect(to: port, sending: header + packet)
@@ -172,6 +232,7 @@ final class StreamTests: XCTestCase {
         let info = try await ScrcpyServerLauncher.readVideoMetadata(conn, expectedCodec: codec)
         conn.cancel()
         XCTAssertTrue(accepted)
+        XCTAssertEqual(info.lanes, 1)
         XCTAssertEqual(info.deviceName, "Phone")
         XCTAssertEqual(info.width, 1080)
         XCTAssertEqual(info.height, 1920)
@@ -196,5 +257,57 @@ final class StreamTests: XCTestCase {
   func testVirtualDisplayUsesOwnServerLine() {
     XCTAssertEqual(ScrcpyServerLauncher.displayID(in: ["[server] INFO: New display: 1920x1080/180 (id=12)"]), 12)
     XCTAssertNil(ScrcpyServerLauncher.displayID(in: ["New display: 1920x1080/180 (id=0)", "unrelated (id=4)"]))
+  }
+}
+
+extension StreamTests {
+  func testAdaptiveLaneFeedbackWaitsForConfirmation() {
+    var policy = VideoLanePolicy()
+    func frame(_ index: Int, _ count: Int, noisy: Bool = false) -> Int? {
+      let pts = UInt64(index) * 16_667
+      let arrival = Double(pts) / 1e6 + (noisy && index % 2 == 1 ? 0.012 : 0)
+      return policy.observe(pts: pts, arrival: arrival, active: count)
+    }
+    for i in 0..<180 { XCTAssertNil(frame(i, 3)) }
+    XCTAssertEqual(frame(180, 3), 2)
+    for i in 181...250 { XCTAssertNil(frame(i, 3, noisy: true)) }
+    XCTAssertNil(frame(251, 2))
+    for i in 252..<311 { XCTAssertNil(frame(i, 2, noisy: true)) }
+    XCTAssertEqual(frame(311, 2, noisy: true), 3)
+    XCTAssertNil(frame(312, 3))
+    for i in 313..<372 { XCTAssertNil(frame(i, 3, noisy: true)) }
+    XCTAssertEqual(frame(372, 3, noisy: true), 4)
+    for i in 373...530 { XCTAssertNil(frame(i, 4, noisy: true)) }
+  }
+
+  func testAdaptiveCountCanChangeAcrossRotation() async throws {
+    let listener = try SocketAcceptor(expected: 4)
+    let port = try await listener.start()
+    let header = Data("Phone".utf8) + Data(count: 59) + Data("h265".utf8)
+    let session = Data([0x80, 0x41, 0x51, 8, 0, 0, 4, 56, 0, 0, 7, 128])
+    func packet(_ count: UInt8, _ index: UInt8) -> Data {
+      Data([0, 0, 0, 0, 0, 0, 0, index, (count - 1) << 6, 0, 0, 1, index])
+    }
+    // Actual sockets in order 0, 1, 2, 3, 0, 1, 0. The session marker
+    // preceding packet 3 must not consume a lane or reset the cursor.
+    let data = [header + session + packet(3, 0) + packet(2, 4) + packet(3, 6),
+                packet(3, 1) + packet(2, 5), packet(4, 2), session + packet(4, 3)]
+    let peers = try data.map { try connect(to: port, sending: $0) }
+    defer { for fd in peers { close(fd) } }
+    let video = try await listener.next()
+    let info = try await ScrcpyServerLauncher.readVideoMetadata(video, expectedCodec: "h265")
+    XCTAssertTrue(info.adaptive)
+    XCTAssertEqual(info.lanes, 4)
+    let changed = expectation(description: "encoder reconfigured")
+    let extra = try await [listener.next(), listener.next(), listener.next()]
+    let stream = VideoStream(connection: video, additional: extra, adaptive: true) { changed.fulfill() }
+    for i in 0...6 {
+      let f = try await stream.nextFrame()
+      XCTAssertEqual(f.payload, Data([UInt8(i)]))
+      XCTAssertEqual(f.activeLanes, [3,3,4,4,2,2,3][i])
+    }
+    await fulfillment(of: [changed], timeout: 1)
+    await stream.close()
+    await listener.stop()
   }
 }

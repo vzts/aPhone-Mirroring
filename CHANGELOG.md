@@ -4,6 +4,13 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 
 ## [Unreleased]
 
+### Changed
+- Default to 4 Mbps and 60 fps at native resolution.
+- Adjust wireless video between two and four ADB streams as frame timing changes. Reduce display buffering while scrolling or dragging.
+- React to rotation without restarting a stream that has already adjusted to the same display.
+- Keep mirroring and phone control available with ADB alone. The agent can optionally read the screen through an existing MyApp quick control service.
+- Add opt-in frame timing diagnostics for wireless troubleshooting.
+
 ## [v3.0.0] - 2026-12-21
 
 ### Added

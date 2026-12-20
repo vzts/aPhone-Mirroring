@@ -4,6 +4,41 @@ import CoreVideo
 import CoreMedia
 import QuartzCore
 import SharedModels
+import ScrcpyClient
+
+/// Map phone PTS deltas to a local deadline without synchronizing clocks.
+/// Early arrivals can wait up to half a frame. Late ones draw immediately.
+struct WirelessFramePacer {
+  private var previous: (pts: Double, arrival: Double)?
+  private var deadline = 0.0
+  private var jitter = 0.0
+  private var interactiveUntil = 0.0
+
+  mutating func interaction(at now: Double) {
+    interactiveUntil = now + 0.150
+  }
+
+  mutating func delay(pts: Double, now: Double) -> Double {
+    defer { previous = (pts, now) }
+    guard let previous, pts > previous.pts, pts - previous.pts < 0.040,
+          now >= previous.arrival else {
+      jitter = 0
+      deadline = now
+      return 0
+    }
+    let interval = pts - previous.pts
+    let error = min(0.025, abs(now - previous.arrival - interval))
+    jitter += (error - jitter) * 0.20
+
+    // Permit more smoothing on uneven links. On a steady link a constant
+    // forward correction would accumulate a full half frame of latency.
+    let predicted = deadline + interval
+    let correction = jitter > 0.004 ? 0.00025 : min(0.00025, max(0, now - predicted))
+    let budget = min(interval * 0.5, jitter * 3, now < interactiveUntil ? 0.002 : 0.008)
+    deadline = min(now + budget, max(now - 0.012, predicted + correction))
+    return max(0, deadline - now)
+  }
+}
 
 public final class MetalFrameRenderer: @unchecked Sendable {
   public let layer: CAMetalLayer
@@ -22,21 +57,25 @@ public final class MetalFrameRenderer: @unchecked Sendable {
   public var lastDimensions: CGSize { frameLock.withLock { dimensions } }
   public var lastPixelBuffer: CVPixelBuffer? { frameLock.withLock { latest } }
 
-  // A slow drawable must never hold up VideoToolbox. The dispatch source
-  // merges wakeups while the display queue waits for the next refresh.
-  private let display = DispatchSource.makeUserDataAddSource(
-    queue: DispatchQueue(label: "io.github.vzts.aphonemirroring.display", qos: .userInteractive))
+  // A single reschedulable deadline keeps just the latest frame, without
+  // blocking VideoToolbox or accumulating work when a drawable stalls.
+  private let display = DispatchSource.makeTimerSource(
+    flags: .strict, queue: DispatchQueue(label: "io.github.vzts.aphonemirroring.display", qos: .userInteractive))
+  private var pacer: WirelessFramePacer?
   private let frameLock = NSLock()
   private var latest: CVPixelBuffer?
   private var dimensions: CGSize = .zero
   private var needsDisplay = false
+  private var decodedAt: CFTimeInterval = 0
+  private let stats = ScrcpyOptions.frameStats ? PresentationStatistics() : nil
 
   private let commandQueue: MTLCommandQueue
   private var textureCache: CVMetalTextureCache?
   private let pipeline: MTLRenderPipelineState
   private let sampler: MTLSamplerState
 
-  public init() throws {
+  public init(wireless: Bool = false) throws {
+    pacer = wireless ? WirelessFramePacer() : nil
     guard let device = MTLCreateSystemDefaultDevice() else { throw DroidMirroringError.decoder("no Metal device") }
     guard let queue = device.makeCommandQueue() else { throw DroidMirroringError.decoder("no Metal command queue") }
     self.commandQueue = queue
@@ -45,9 +84,9 @@ public final class MetalFrameRenderer: @unchecked Sendable {
     layer.device = device
     layer.pixelFormat = .bgra8Unorm
     layer.framebufferOnly = true
-    // The phone paces the stream. Queuing it against a second display
-    // clock adds multiple refresh intervals to pointer feedback.
-    layer.maximumDrawableCount = 2
+    // On Wi-Fi a burst can arrive while the compositor still holds both
+    // surfaces. Allow one spare drawable without queuing decoded frames.
+    layer.maximumDrawableCount = wireless ? 3 : 2
     layer.displaySyncEnabled = false
     layer.isOpaque = true
     self.layer = layer
@@ -75,6 +114,15 @@ public final class MetalFrameRenderer: @unchecked Sendable {
     display.activate()
   }
 
+  /// Triggered by window input, independently of keyboard/clipboard routing.
+  public func noteInteraction() {
+    frameLock.withLock {
+      guard pacer != nil else { return }
+      pacer?.interaction(at: CACurrentMediaTime())
+      if needsDisplay { display.schedule(deadline: .now()) }
+    }
+  }
+
   public func render(pixelBuffer: CVPixelBuffer, pts: CMTime = .invalid) {
     let size = CGSize(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
     let (resized, record) = frameLock.withLock {
@@ -82,10 +130,13 @@ public final class MetalFrameRenderer: @unchecked Sendable {
       latest = pixelBuffer
       dimensions = size
       needsDisplay = true
+      decodedAt = CACurrentMediaTime()
+      if changed { pacer = pacer.map { _ in WirelessFramePacer() } }
+      let delay = pacer?.delay(pts: pts.seconds, now: decodedAt) ?? 0
+      display.schedule(deadline: .now() + delay)
       return (changed ? dimensionsHandler : nil, frameHandler)
     }
     resized?(size)
-    display.add(data: 1)
     // Recording receives every decoded frame, including those superseded
     // while the window was occluded or the network delivered a burst.
     if let record {
@@ -102,12 +153,12 @@ public final class MetalFrameRenderer: @unchecked Sendable {
 
     // Select after nextDrawable() returns. A rotation during the wait
     // schedules another pass with the new size.
-    let frame = frameLock.withLock { () -> CVPixelBuffer? in
+    let frame = frameLock.withLock { () -> (CVPixelBuffer, CFTimeInterval)? in
       guard dimensions == size else { return nil }
       needsDisplay = false
-      return latest
+      return latest.map { ($0, decodedAt) }
     }
-    guard let frame,
+    guard let (frame, timestamp) = frame,
           let y = makeTexture(cache: cache, pixelBuffer: frame, plane: 0, format: .r8Unorm),
           let uv = makeTexture(cache: cache, pixelBuffer: frame, plane: 1, format: .rg8Unorm),
           let yTex = CVMetalTextureGetTexture(y), let cbcrTex = CVMetalTextureGetTexture(uv),
@@ -130,6 +181,11 @@ public final class MetalFrameRenderer: @unchecked Sendable {
     // are released, even if the GPU is still sampling it.
     let resources = FrameResources(buffer: frame, y: y, uv: uv)
     cmd.addCompletedHandler { _ in withExtendedLifetime(resources) {} }
+    if let stats {
+      drawable.addPresentedHandler { item in
+        stats.presented(decodedAt: timestamp, presentedAt: item.presentedTime)
+      }
+    }
     cmd.present(drawable)
     cmd.commit()
   }

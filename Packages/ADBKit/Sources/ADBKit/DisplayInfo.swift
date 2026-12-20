@@ -31,8 +31,6 @@ public struct DisplayInfo: Sendable, Equatable {
   public let state: State
   public let isInternal: Bool
   /// Current device rotation, in 90° steps (0=natural, 1=90 CW, 2=180, 3=270).
-  /// scrcpy locks its encoder canvas to the orientation at launch time, so we
-  /// relaunch when this changes.
   public let rotation: Int
 
   public var area: Int {
@@ -51,7 +49,7 @@ public struct DisplayInfo: Sendable, Equatable {
 }
 
 public extension ADBClient {
-  /// The one-second rotation poll only needs a few fields from DisplayManager.
+  /// The periodic panel check only needs a few fields from DisplayManager.
   /// Avoid asking WindowManager to dump every window during a gesture.
   func physicalDisplays(serial: String) async throws -> [DisplayInfo] {
     let summary = try await shell(
@@ -74,6 +72,12 @@ public extension ADBClient {
     return DisplayInfoParser.parse(legacy).filter(\.isInternal)
   }
 
+  func pickActiveDisplay(serial: String) async throws -> DisplayInfo? {
+    try await DisplayInfo.preferred(in: physicalDisplays(serial: serial))
+  }
+}
+
+public extension DisplayInfo {
   /// Pick the best display to mirror.
   ///
   /// Foldables briefly have BOTH panels active during the unfold animation, so a naive
@@ -81,8 +85,8 @@ public extension ADBClient {
   ///   ON  >  ON_SUSPEND  >  DOZE  >  DOZE_SUSPEND  >  OFF/UNKNOWN
   /// Ties within the same state break by area (largest first) — that gives us the
   /// inner panel on unfold and the cover on fold.
-  func pickActiveDisplay(serial: String) async throws -> DisplayInfo? {
-    try await physicalDisplays(serial: serial).max { a, b in
+  static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
+    displays.max { a, b in
       if a.state.rank != b.state.rank { return a.state.rank < b.state.rank }
       if a.area != b.area { return a.area < b.area }
       return a.id > b.id

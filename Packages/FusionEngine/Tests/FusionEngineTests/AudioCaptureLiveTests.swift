@@ -26,7 +26,7 @@ final class AudioCaptureLiveTests: XCTestCase {
     let sockets = try await launcher.launch(ScrcpyOptions(
       videoBitRate: 1_000_000, maxFps: 5, videoCodec: "h264", audioCodec: "opus",
       audioEnabled: true, controlEnabled: false, maxSize: 480))
-    let video = VideoStream(connection: sockets.video)
+    let video = sockets.makeVideoStream()
     let drain = Task {
       while !Task.isCancelled { _ = try await video.nextFrame() }
     }
