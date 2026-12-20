@@ -2,6 +2,13 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [v3.1.1] - 2026-12-21
+
+### Fixed
+- The mint cursor now follows the Mac pointer on the **physical phone screen** as well as in the main mirror. On compatible Android 11+ phones this works over USB and Wi-Fi without installing MyApp or granting extra permissions.
+- The phone reuses the existing input coordinates during movement and draws the pointer separately from input handling. A visual hint never repeats a tap or swipe.
+- The cursor hides on the phone when you leave the mirror, switch windows, disconnect or pause for about 2.4 seconds. Turn it off under **Settings › Mirroring › Use custom cursor**. Desktop Mode keeps its pointer on the Mac.
+
 ## [v3.1.0] - 2026-12-21
 
 ### Added
