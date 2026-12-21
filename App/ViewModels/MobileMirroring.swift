@@ -8,6 +8,11 @@ import SharedModels
 final class MobileMirroring: ObservableObject {
   static let shared = MobileMirroring()
   static let lowDataKey = "mobile.lowData"
+  /// 모바일 데이터 절약은 기본으로 켭니다. 사용자가 끄거나 켠 값이 있으면 그 값을 따릅니다.
+  static let lowDataDefault = true
+  static var lowDataEnabled: Bool {
+    UserDefaults.standard.object(forKey: lowDataKey) as? Bool ?? lowDataDefault
+  }
 
   @Published private(set) var network: PhoneNetwork?
   private let probe = PhoneNetworkProbe()
@@ -16,12 +21,12 @@ final class MobileMirroring: ObservableObject {
   /// phone can tell which transport is carrying the tunnel right now.
   func shouldLimit(_ serial: String, adb: ADBClient) async -> Bool {
     guard !terminating, !Task.isCancelled, let phone, phone.serial == serial,
-          UserDefaults.standard.bool(forKey: Self.lowDataKey) else { return false }
+          Self.lowDataEnabled else { return false }
     let current = await probe.current(for: serial) { try await adb.tailscaleNetwork(serial: serial) }
     guard !terminating, !Task.isCancelled, self.phone == phone else { return false }
     // Keep the last known route through a momentary loss of connectivity.
     if let current, network != current { network = current }
-    return network == .cellular && UserDefaults.standard.bool(forKey: Self.lowDataKey)
+    return network == .cellular && Self.lowDataEnabled
   }
 
   private static let key = "mobile.tailscalePhone"

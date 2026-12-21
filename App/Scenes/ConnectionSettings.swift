@@ -7,7 +7,7 @@ struct ConnectionSettings: View {
   @EnvironmentObject private var monitor: DeviceMonitor
   @ObservedObject private var model = MobileMirroring.shared
   @AppStorage("mirror.autoOnConnect") private var autoMirror = true
-  @AppStorage(MobileMirroring.lowDataKey) private var lowData = false
+  @AppStorage(MobileMirroring.lowDataKey) private var lowData = MobileMirroring.lowDataDefault
   @State private var selected: (device: Device, androidID: String?)?
 
   private var online: [Device] { monitor.devices.filter { $0.state == .online } }

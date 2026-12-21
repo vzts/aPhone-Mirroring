@@ -73,6 +73,7 @@ On Android, tap **Build number** seven times in **Settings › About phone** to 
 Leave aPhone Mirroring running with **Settings › Connection › Start mirroring when a phone connects** on.
 
 - Tailscale stays connected alongside USB or Wi-Fi so you can move between Wi-Fi and mobile data.
+- **Save data on cellular only (no audio)** is on by default. On mobile data the phone sends 96 kbps video at up to 10 fps with no audio. Wi-Fi keeps your normal quality.
 - If Tailscale is off and no local connection remains, the app reconnects over the same Wi-Fi using the saved port advertised over mDNS. It checks the phone’s Android ID before keeping the connection.
 - After a phone restart, reconnect over USB or **Wireless debugging** to reopen the saved port automatically.
 

@@ -4,7 +4,10 @@ All notable changes to aPhone Mirroring (formerly DroidMirroring) will be docume
 
 ## [Unreleased]
 
+## [v3.1.3] - 2026-12-22
+
 ### Changed
+- **Save data on cellular only (no audio)** is now on by default. A choice you already made in **Settings › Connection** is kept.
 - Setting up Tailscale on a second Mac reuses the phone’s existing TCP debugging port (61000–65535) without closing it.
 - With automatic mirroring on, aPhone Mirroring keeps Tailscale connected alongside USB or Wi-Fi so you can switch between Wi-Fi and mobile data.
 - If Tailscale is unavailable and no local connection remains, the app reconnects on the same Wi-Fi using the saved port advertised over mDNS. It checks the phone’s Android ID before keeping the connection.

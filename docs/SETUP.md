@@ -113,10 +113,11 @@ the phone releases it after 30 seconds without a heartbeat.
    the Tailscale section before unplugging USB or turning off Wi-Fi.
 4. Leave mobile data and Tailscale on. For a manual retry, open
    **Settings › Connection** and click **Mirror**.
-   Enable **Save data on cellular only (no audio)**
-   to target 96 kbps video at up to 10 fps with a long edge of at most 1280 pixels and
-   no audio transmission when the phone uses mobile data. Wi-Fi restores
-   your normal quality and audio settings, including over Tailscale.
+   **Save data on cellular only (no audio)** is on by default. When the
+   phone uses mobile data, it targets 96 kbps video at up to 10 fps with a
+   long edge of at most 1280 pixels and no audio transmission. Wi-Fi restores
+   your normal quality and audio settings, including over Tailscale. Turn it
+   off to keep your normal quality on mobile data.
    Switching networks may briefly pause the video as the encoder restarts.
    USB and local Wi-Fi mirrors keep the settings you chose.
 
