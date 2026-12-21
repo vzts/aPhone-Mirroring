@@ -46,18 +46,21 @@ final class MobileMirroring: ObservableObject {
       guard self.phone == nil, let id = androidID, monitor.phoneKey(device.id) == id,
             monitor.devices.contains(where: { $0.id == device.id && $0.state == .online })
       else { throw TailscaleClient.Failure.wrongPhone }
-      let phone = try await client.prepare(serial: device.id, androidID: id, name: device.displayName)
+      let (phone, shared) = try await client.prepareSetup(serial: device.id, androidID: id, name: device.displayName)
       guard !self.terminating else { return }
       // Keep an undo path even if restarting adbd drops the original transport.
       self.save(phone, monitor: monitor)
       do {
-        try await client.enable(phone, via: device.id)
-        try await client.connect(phone, restarting: true)
+        let opened = try await client.enable(phone, via: device.id)
+        try await client.connect(phone, restarting: opened)
         try await self.mirror(phone, monitor: monitor)
       } catch {
-        // If the original transport returned, close our listener on failed setup.
-        if let local = monitor.localSerial(for: phone),
+        // 다른 Mac과 함께 쓰는 포트는 닫지 않습니다.
+        if shared {
+          self.save(nil, monitor: monitor)
+        } else if let local = monitor.localSerial(for: phone),
            (try? await client.disable(phone, via: local)) != nil {
+          // If the original transport returned, close our listener on failed setup.
           self.save(nil, monitor: monitor)
         }
         throw error
@@ -77,19 +80,43 @@ final class MobileMirroring: ObservableObject {
     guard !terminating, reconnectTask == nil, let phone, ResourceLocator.hasADB else { return }
     let client = TailscaleClient(adbBinary: ResourceLocator.adb)
     reconnectTask = Task {
+      // 같은 USB·무선 디버깅 연결에서는 포트를 한 번만 확인합니다.
+      var checkedLocal: String?
+      var viaTailscale = false
       await MobileReconnect.watch(shouldConnect: {
-        self.phone == phone && !self.busy && !monitor.waitingForInitialDiscovery &&
+        let local = monitor.localSerial(for: phone)
+        if local != checkedLocal { checkedLocal = nil }
+        // USB나 Wi-Fi로 연결돼 있어도 Tailscale 연결을 함께 유지합니다.
+        // 그래야 Wi-Fi와 모바일 데이터를 오가도 미러링이 끊기지 않습니다.
+        return self.phone == phone && !self.busy && !monitor.waitingForInitialDiscovery &&
           SessionCoordinator.shared.canReconnectMobile(androidID: phone.androidID) &&
-          !monitor.devices.contains { device in
-            device.state == .online && (device.id == phone.serial || monitor.phoneKey(device.id) == phone.androidID)
-          }
+          !monitor.devices.contains { $0.id == phone.serial && $0.state == .online }
       }, connect: {
-        try await client.connect(phone)
-        try await self.waitForIdentity(phone, monitor: monitor)
+        viaTailscale = false
+        let local = monitor.localSerial(for: phone)
+        var reopened = false
+        if let local, local != checkedLocal {
+          checkedLocal = local
+          reopened = try await client.restore(phone, via: local)
+        }
+        do {
+          try await client.connect(phone, restarting: reopened)
+          try await self.waitForIdentity(phone, monitor: monitor)
+          viaTailscale = true
+        } catch {
+          let failure = error as? TailscaleClient.Failure
+          // Tailscale은 연결됐는데 포트가 닫혀 있으면 휴대폰이 다시 시작됐을 수 있습니다.
+          // USB 이름은 다시 연결해도 같으므로 다음 시도에서 포트를 다시 확인합니다.
+          if local != nil, failure != .network, !(error is CancellationError) { checkedLocal = nil }
+          // Tailscale이 꺼져 있거나 응답하지 않으면 같은 Wi-Fi에서 저장한 포트로 연결합니다.
+          // 자동 미러링은 신뢰한 Android ID로 이 연결을 엽니다.
+          guard !reopened, local == nil, !(error is CancellationError), failure != .wrongPhone,
+                (try? await client.connectLocal(phone)) != nil else { throw error }
+        }
       }, publish: {
         // The normal device-list observer handles auto-mirroring exactly once.
         self.message = nil
-        monitor.setMobilePhone(phone, verified: true)
+        if viaTailscale { monitor.setMobilePhone(phone, verified: true) }
       })
     }
   }

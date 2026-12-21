@@ -111,10 +111,8 @@ the phone releases it after 30 seconds without a heartbeat.
    The current mirror may briefly close while ADB restarts. Allow the Mac’s
    debugging request on the phone if prompted. Wait for **Connected** in
    the Tailscale section before unplugging USB or turning off Wi-Fi.
-4. Leave mobile data and Tailscale on. With **Start mirroring when a phone connects**
-   enabled, the running app reconnects to the saved phone when it comes back
-   online, keeping an existing USB or Wi-Fi connection if available. For a
-   manual retry, open **Settings › Connection** and click **Mirror**.
+4. Leave mobile data and Tailscale on. For a manual retry, open
+   **Settings › Connection** and click **Mirror**.
    Enable **Save data on cellular only (no audio)**
    to target 96 kbps video at up to 10 fps with a long edge of at most 1280 pixels and
    no audio transmission when the phone uses mobile data. Wi-Fi restores
@@ -122,15 +120,35 @@ the phone releases it after 30 seconds without a heartbeat.
    Switching networks may briefly pause the video as the encoder restarts.
    USB and local Wi-Fi mirrors keep the settings you chose.
 
+Each Mac remembers one phone. When you set up the same phone on another Mac,
+aPhone Mirroring reuses an open TCP debugging port in the 61000–65535 range
+without closing it or restarting ADB.
+
+### Automatic reconnection
+
+Leave aPhone Mirroring running and enable **Settings › Connection › Start
+mirroring when a phone connects**.
+
+- **Switching between Wi-Fi and mobile data.** The app keeps Tailscale
+  connected even when USB or Wi-Fi is available, so you can keep mirroring
+  when you leave Wi-Fi range.
+- **Tailscale off or unreachable.** If there’s no USB or wireless debugging
+  connection, the app looks for the phone on the same Wi-Fi. It tries only
+  private addresses that Android advertises over mDNS (`_adb._tcp`) with the
+  saved TCP port. It keeps the connection only if the Android ID matches.
+- **Phone restarted.** Leave **USB debugging** on and reconnect over USB or
+  **Wireless debugging**. If the TCP port has closed, the app reopens the
+  saved port automatically. You don’t need to repeat setup.
+
+### Turning off TCP debugging
+
 **When finished, choose Settings › Connection › Turn off TCP debugging.** Closing the
 window or quitting the app leaves the phone’s TCP debugging port open.
 Tailscale encrypts traffic through the tunnel, but Android can also accept
 connections to this port on other networks, where legacy ADB traffic is
 unencrypted. Use trusted networks and only authorize your own Mac.
-If the phone becomes unreachable, reconnect over USB to turn off TCP
-debugging or restart the phone. After a restart, reconnect locally and use
-**Turn off TCP debugging** to clear the saved port before setting up again.
-The app remembers one mobile phone at a time.
+If the phone is unreachable, reconnect over USB to turn off TCP debugging.
+If several Macs share the port, turning it off closes it for all of them.
 
 ## Notifications
 

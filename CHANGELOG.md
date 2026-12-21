@@ -2,6 +2,14 @@
 
 All notable changes to aPhone Mirroring (formerly DroidMirroring) will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- Setting up Tailscale on a second Mac reuses the phone’s existing TCP debugging port (61000–65535) without closing it.
+- With automatic mirroring on, aPhone Mirroring keeps Tailscale connected alongside USB or Wi-Fi so you can switch between Wi-Fi and mobile data.
+- If Tailscale is unavailable and no local connection remains, the app reconnects on the same Wi-Fi using the saved port advertised over mDNS. It checks the phone’s Android ID before keeping the connection.
+- After a phone restart, reconnecting over USB or wireless debugging automatically reopens the saved TCP port if it has closed.
+
 ## [v3.1.2] - 2026-12-21
 
 ### Fixed

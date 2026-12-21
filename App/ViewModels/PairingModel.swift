@@ -62,7 +62,10 @@ final class PairingModel: ObservableObject {
   private func makeRescue() -> WirelessRescue {
     WirelessRescue(environment: .init(
       phones: { [weak self] in self?.knownPhones.phones ?? [] },
-      announcedHosts: { [weak self] in Set(self?.connectEndpoints.map(\.host) ?? []) },
+      // adb는 무선 디버깅 주소에만 스스로 연결합니다. TCP 디버깅(`_adb._tcp`) 주소는 직접 연결합니다.
+      announcedHosts: { [weak self] in
+        Set(self?.connectEndpoints.filter { $0.kind == .tlsConnect }.map(\.host) ?? [])
+      },
       isBusy: { [weak self] in
         guard let self else { return true }
         if !self.isActive || self.phase.isWorking { return true }

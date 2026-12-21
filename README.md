@@ -68,7 +68,15 @@ On Android, tap **Build number** seven times in **Settings › About phone** to 
 
 ### Mobile data with Tailscale
 
-[Set up over USB or Wi-Fi first](docs/SETUP.md#mobile-data-with-tailscale). This mode remembers one phone and requires TCP debugging. **Choose Settings › Connection › Turn off TCP debugging when finished.** Quitting leaves the port open, potentially outside the Tailscale tunnel.
+[Set up over USB or Wi-Fi first](docs/SETUP.md#mobile-data-with-tailscale). Each Mac remembers one phone. If another Mac has already opened a TCP debugging port in the 61000–65535 range, setup shares that port without closing it.
+
+Leave aPhone Mirroring running with **Settings › Connection › Start mirroring when a phone connects** on.
+
+- Tailscale stays connected alongside USB or Wi-Fi so you can move between Wi-Fi and mobile data.
+- If Tailscale is off and no local connection remains, the app reconnects over the same Wi-Fi using the saved port advertised over mDNS. It checks the phone’s Android ID before keeping the connection.
+- After a phone restart, reconnect over USB or **Wireless debugging** to reopen the saved port automatically.
+
+**Choose Settings › Connection › Turn off TCP debugging when finished.** Quitting leaves the port open, potentially outside the Tailscale tunnel.
 
 ## Local AI agents
 

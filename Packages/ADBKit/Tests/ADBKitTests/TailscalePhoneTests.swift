@@ -33,7 +33,11 @@ final class TailscalePhoneTests: XCTestCase {
       self.node = node
     }
 
+    var services = ""
+    func announce(_ text: String) { services = text }
+
     func run(_ args: [String]) throws -> String {
+      if args == ["mdns", "services"] { return services }
       if args[2] == "shell" {
         return """
         \(id)
@@ -121,6 +125,81 @@ final class TailscalePhoneTests: XCTestCase {
     do { try await client.connect(phone); XCTFail() } catch TailscaleClient.Failure.wrongPhone {}
     let disconnected = await fixture.disconnected
     XCTAssertTrue(disconnected)
+  }
+
+  func testSetupSharesAPortAnotherMacOpened() async throws {
+    let fixture = Fixture()
+    let client = fixture.client()
+    await fixture.change(port: 62512)
+    let setup = try await client.prepareSetup(serial: "usb", androidID: "a7b8", name: "Galaxy")
+    XCTAssertTrue(setup.shared)
+    XCTAssertEqual(setup.phone.port, 62512)
+    let opened = try await client.enable(setup.phone, via: "usb")
+    XCTAssertFalse(opened)
+    try await client.connect(setup.phone)
+    let calls = await fixture.commands
+    XCTAssertTrue(calls.isEmpty)
+    await fixture.change(port: 5555)
+    do { _ = try await client.prepareSetup(serial: "usb", androidID: "a7b8", name: "Galaxy"); XCTFail() }
+    catch TailscaleClient.Failure.unsafeDevice {}
+  }
+
+  func testRestoreReopensOnlyAClosedPort() async throws {
+    let fixture = Fixture()
+    let client = fixture.client()
+    let phone = try await client.prepare(serial: "usb", androidID: "a7b8", name: "Galaxy")
+    let reopened = try await client.restore(phone, via: "usb")
+    XCTAssertTrue(reopened)
+    let again = try await client.restore(phone, via: "usb")
+    XCTAssertFalse(again)
+    await fixture.change(port: 5555)
+    let other = try await client.restore(phone, via: "usb")
+    XCTAssertFalse(other)
+    await fixture.change(usb: false)
+    do { _ = try await client.restore(phone, via: "usb"); XCTFail() } catch TailscaleClient.Failure.usbDebugging {}
+    await fixture.change(secure: false)
+    do { _ = try await client.restore(phone, via: "usb"); XCTFail() } catch TailscaleClient.Failure.unsafeDevice {}
+    await fixture.change(id: "ff")
+    do { _ = try await client.restore(phone, via: "usb"); XCTFail() } catch TailscaleClient.Failure.wrongPhone {}
+    let calls = await fixture.commands
+    XCTAssertEqual(calls, [["-s", "usb", "tcpip", String(phone.port)]])
+  }
+
+  func testSameWiFiUsesOnlyTheAnnouncedSavedPort() async throws {
+    let fixture = Fixture()
+    let client = fixture.client()
+    let phone = try await client.prepare(serial: "usb", androidID: "a7b8", name: "Galaxy")
+    await fixture.change(port: phone.port)
+    await fixture.announce("""
+    adb-R3C-abc\t_adb._tcp\t100.64.0.10:\(phone.port)
+    adb-R3C-abc\t_adb._tcp\t192.168.0.9:5555
+    adb-R3C-abc\t_adb-tls-connect._tcp\t192.168.0.8:\(phone.port)
+    adb-R3C-abc\t_adb._tcp\t192.168.0.4:\(phone.port)
+    """)
+    let serial = try await client.connectLocal(phone)
+    XCTAssertEqual(serial, "192.168.0.4:\(phone.port)")
+    let address = await fixture.connected
+    XCTAssertEqual(address, serial)
+    await fixture.change(port: phone.port, id: "ff")
+    do { _ = try await client.connectLocal(phone); XCTFail() } catch TailscaleClient.Failure.network {}
+    let disconnected = await fixture.disconnected
+    XCTAssertTrue(disconnected)
+    await fixture.announce("")
+    do { _ = try await client.connectLocal(phone); XCTFail() } catch TailscaleClient.Failure.network {}
+  }
+
+  func testLocalHostsAcceptOnlyPrivateAddressesOnTheSavedPort() {
+    let services = """
+    a\t_adb._tcp\t10.0.0.2:62000
+    b\t_adb._tcp\t172.20.1.2:62000
+    c\t_adb._tcp\t192.168.1.3:62000
+    d\t_adb._tcp\t100.64.0.1:62000
+    e\t_adb._tcp\t8.8.8.8:62000
+    f\t_adb._tcp\t192.168.1.4:62001
+    g\t_adb._tcp\t192.168.1.5:62000x
+    h\t_adb-tls-connect._tcp\t192.168.1.6:62000
+    """
+    XCTAssertEqual(TailscaleClient.localHosts(port: 62000, in: services), ["10.0.0.2", "172.20.1.2", "192.168.1.3"])
   }
 
   func testWindowsNewlinesAndMissingPropertiesPreserveFieldPositions() throws {
